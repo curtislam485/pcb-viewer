@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PCB Workbench · DC Motor Driver</title>
+  <style>
+    html { color-scheme: dark; background: #0d171d; }
+    body { margin: 0 auto; max-width: 1100px; padding: clamp(8px, 3vw, 28px); }
+  </style>
+</head>
+<body>
+<!-- Public sample board by Kolicks
+https://github.com/Kolicks/PCB_Driver_DC_Motor/tree/6df5d9f1c0fc2b6a840951c88762ce4393020451
+__BOARD_LICENSE__
+-->
+<section id="curtis-pcb-workbench" aria-labelledby="pcb-workbench-title">
+  <header class="pcb-header">
+    <div>
+      <p class="pcb-eyebrow">PCB Workbench</p>
+      <h1 id="pcb-workbench-title">DC Motor Driver</h1>
+    </div>
+    <div class="pcb-modes" role="group" aria-label="Display mode">
+      <button type="button" data-mode="2d" aria-pressed="false">2D Layers</button>
+      <button type="button" data-mode="3d" aria-pressed="true">3D Board</button>
+    </div>
+  </header>
+  <div class="pcb-main">
+    <div class="pcb-stage">
+      <canvas class="pcb-canvas" role="img" aria-label="PCB preview. Use the orientation and zoom buttons or drag the canvas."></canvas>
+      <div class="pcb-stage-top">
+        <div class="pcb-view-tools" role="group" aria-label="Board orientation">
+          <button type="button" data-view="iso" aria-pressed="true">Isometric</button>
+          <button type="button" data-view="top" aria-pressed="false">Top</button>
+          <button type="button" data-view="bottom" aria-pressed="false">Bottom</button>
+        </div>
+      </div>
+      <p class="pcb-state" role="status">Rendering the board…</p>
+      <div class="pcb-stage-bottom">
+        <span class="pcb-stage-note">Drag to orbit · Scroll to zoom</span>
+        <div class="pcb-view-tools pcb-zoom-tools" role="group" aria-label="Zoom">
+          <button type="button" data-zoom="out" aria-label="Zoom out">−</button>
+          <button type="button" data-zoom="fit" aria-label="Fit board to view">Fit</button>
+          <button type="button" data-zoom="in" aria-label="Zoom in">+</button>
+        </div>
+      </div>
+    </div>
+    <aside class="pcb-sidebar" aria-label="Board controls">
+      <div class="pcb-side-heading"><h2>Layers</h2><span class="pcb-layer-count"></span></div>
+      <div class="pcb-layers">
+        <label><span class="pcb-swatch" style="--swatch:#eea85d"></span><span>Top copper</span><input type="checkbox" data-layer="top-copper" checked></label>
+        <label><span class="pcb-swatch" style="--swatch:#6ea7e8"></span><span>Bottom copper</span><input type="checkbox" data-layer="bottom-copper" checked></label>
+        <label><span class="pcb-swatch" style="--swatch:#e7f0dc"></span><span>Top silkscreen</span><input type="checkbox" data-layer="silk" checked></label>
+        <label><span class="pcb-swatch" style="--swatch:#d1a3ea"></span><span>Top paste</span><input type="checkbox" data-layer="paste"></label>
+        <label><span class="pcb-swatch" style="--swatch:#8ea29c"></span><span>Board outline</span><input type="checkbox" data-layer="outline" checked></label>
+        <label><span class="pcb-swatch pcb-swatch-hole"></span><span>Drill holes</span><input type="checkbox" data-layer="holes" checked></label>
+      </div>
+      <div class="pcb-explode">
+        <div class="pcb-side-heading"><label for="pcb-layer-spacing">Layer spacing</label><output for="pcb-layer-spacing">0%</output></div>
+        <input id="pcb-layer-spacing" type="range" min="0" max="100" step="1" value="0" aria-label="Layer spacing">
+      </div>
+    </aside>
+  </div>
+  <footer class="pcb-footer">
+    <div class="pcb-board-meta"></div>
+    <a href="https://github.com/Kolicks/PCB_Driver_DC_Motor" target="_blank" rel="noopener noreferrer">Public sample by Kolicks <span aria-hidden="true">↗</span></a>
+  </footer>
+</section>
+<style>
+#curtis-pcb-workbench {
+  --shell: #141e26;
+  --panel: #19252e;
+  --stage: #0d171d;
+  --line: #2b3a43;
+  --text: #edf4f4;
+  --secondary: #a5b7ba;
+  --accent: #c0ea8d;
+  --active: #24362d;
+  --mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  color-scheme: dark;
+  box-sizing: border-box;
+  overflow: hidden;
+  color: var(--text);
+  background: var(--shell);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  font: 14px/1.45 system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+#curtis-pcb-workbench *, #curtis-pcb-workbench *::before, #curtis-pcb-workbench *::after { box-sizing: border-box; }
+#curtis-pcb-workbench [hidden] { display: none !important; }
+#curtis-pcb-workbench .pcb-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px;
+}
+#curtis-pcb-workbench .pcb-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 5px;
+  color: var(--accent);
+  font: 12px/1.3 var(--mono);
+}
+#curtis-pcb-workbench .pcb-eyebrow::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--accent);
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 2px var(--shell), inset 0 0 0 4px var(--accent);
+}
+#curtis-pcb-workbench h1, #curtis-pcb-workbench h2 { margin: 0; color: var(--text); }
+#curtis-pcb-workbench h1 { font-size: clamp(24px, 4vw, 32px); font-weight: 650; line-height: 1.1; letter-spacing: -.045em; }
+#curtis-pcb-workbench h2 { font-size: 15px; font-weight: 650; }
+#curtis-pcb-workbench .pcb-modes, #curtis-pcb-workbench .pcb-view-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--shell);
+}
+#curtis-pcb-workbench button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  margin: 0;
+  padding: 4px 9px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--secondary);
+  font: 500 12px/1 system-ui, sans-serif;
+  white-space: nowrap;
+}
+#curtis-pcb-workbench button:hover:not(:disabled) { color: var(--text); background: var(--panel); }
+#curtis-pcb-workbench button[aria-pressed="true"] { background: var(--active); border-color: #3b5140; color: var(--accent); }
+#curtis-pcb-workbench button:focus-visible, #curtis-pcb-workbench a:focus-visible,
+#curtis-pcb-workbench input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#curtis-pcb-workbench button:disabled { opacity: .35; }
+#curtis-pcb-workbench .pcb-modes button { min-height: 34px; padding: 6px 10px; }
+#curtis-pcb-workbench .pcb-main { display: grid; grid-template-columns: minmax(0,1fr) minmax(174px, 222px); border-block: 1px solid var(--line); }
+#curtis-pcb-workbench .pcb-stage {
+  position: relative;
+  height: clamp(345px, 53vw, 475px);
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(circle at center, #20303891 0%, transparent 72%),
+    radial-gradient(circle, #31464b 1px, transparent 1.25px) center / 18px 18px,
+    var(--stage);
+}
+#curtis-pcb-workbench .pcb-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#curtis-pcb-workbench .pcb-canvas:active { cursor: grabbing; }
+#curtis-pcb-workbench .pcb-stage-top, #curtis-pcb-workbench .pcb-stage-bottom {
+  position: absolute;
+  inset-inline: 13px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+}
+#curtis-pcb-workbench .pcb-stage-top { top: 13px; }
+#curtis-pcb-workbench .pcb-stage-bottom { bottom: 13px; }
+#curtis-pcb-workbench .pcb-view-tools { pointer-events: auto; }
+#curtis-pcb-workbench .pcb-zoom-tools button { min-width: 32px; }
+#curtis-pcb-workbench .pcb-stage-note { font: 11px/1.4 var(--mono); color: #a6bcc0; text-shadow: 0 1px 2px var(--stage); }
+#curtis-pcb-workbench .pcb-state { position: absolute; inset: 45% 15px auto; margin: 0; text-align: center; color: var(--secondary); pointer-events: none; }
+#curtis-pcb-workbench .pcb-sidebar { padding: 17px 15px; border-left: 1px solid var(--line); background: var(--panel); min-width: 0; }
+#curtis-pcb-workbench .pcb-side-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+#curtis-pcb-workbench .pcb-side-heading output, #curtis-pcb-workbench .pcb-layer-count { color: var(--secondary); font: 11px/1.25 var(--mono); white-space: nowrap; }
+#curtis-pcb-workbench .pcb-layers { display: grid; gap: 1px 12px; margin-top: 10px; }
+#curtis-pcb-workbench .pcb-layers label {
+  display: grid;
+  grid-template-columns: 10px minmax(0,1fr) 16px;
+  align-items: center;
+  gap: 8px;
+  min-height: 37px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+#curtis-pcb-workbench .pcb-layers label:has(input:not(:checked)) { color: var(--secondary); }
+#curtis-pcb-workbench .pcb-swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--swatch); }
+#curtis-pcb-workbench .pcb-swatch-hole { border: 1px solid #b0c2c5; border-radius: 50%; }
+#curtis-pcb-workbench .pcb-layers input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
+#curtis-pcb-workbench .pcb-explode { margin-top: 20px; color: var(--text); font-size: 12px; }
+#curtis-pcb-workbench .pcb-explode input { display: block; width: 100%; height: 26px; margin: 5px 0 0; accent-color: var(--accent); }
+#curtis-pcb-workbench .pcb-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px 16px;
+  padding: 12px 16px;
+  color: var(--secondary);
+  font: 11px/1.4 var(--mono);
+}
+#curtis-pcb-workbench .pcb-footer a { color: var(--accent); text-decoration: none; }
+#curtis-pcb-workbench .pcb-footer a:hover { text-decoration: underline; }
+@media (max-width: 595px) {
+  #curtis-pcb-workbench .pcb-header { padding: 15px; gap: 11px; }
+  #curtis-pcb-workbench .pcb-main { grid-template-columns: minmax(0,1fr); }
+  #curtis-pcb-workbench .pcb-stage { height: clamp(302px, 88vw, 388px); }
+  #curtis-pcb-workbench .pcb-sidebar { border-left: 0; border-top: 1px solid var(--line); }
+  #curtis-pcb-workbench .pcb-layers { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 375px) {
+  #curtis-pcb-workbench .pcb-stage-note { max-width: 130px; }
+  #curtis-pcb-workbench .pcb-footer { padding-inline: 13px; }
+}
+@media (pointer: coarse) {
+  #curtis-pcb-workbench button, #curtis-pcb-workbench .pcb-layers label { min-height: 44px; }
+}
+</style>
+<script>
+(async () => {
+  const root = document.getElementById("curtis-pcb-workbench");
+  const canvas = root.querySelector("canvas");
+  const ctx = canvas.getContext("2d");
+  const message = root.querySelector(".pcb-state");
+  const modeButtons = [...root.querySelectorAll("[data-mode]")];
+  const viewButtons = [...root.querySelectorAll("[data-view]")];
+  const zoomButtons = [...root.querySelectorAll("[data-zoom]")];
+  const checkboxes = [...root.querySelectorAll("[data-layer]")];
+  const spacing = root.querySelector("#pcb-layer-spacing");
+  const note = root.querySelector(".pcb-stage-note");
+  const data = "__BOARD_DATA__";
+
+  try {
+    const compressed = Uint8Array.from(atob(data), character => character.charCodeAt(0));
+    const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));
+    const board = await new Response(stream).json();
+    const { w, h, thickness } = board;
+    const halfW = w / 2;
+    const halfH = h / 2;
+    const maxSide = Math.max(w, h);
+    const palette = {
+      twoD: { "top-copper": "#eea85d", "bottom-copper": "#6ea7e8", silk: "#e7f0dc", paste: "#d1a3ea" },
+      threeD: { "top-copper": "#d49a55", "bottom-copper": "#d49a55", silk: "#edf0d6", paste: "#b7bebe" },
+    };
+    const cornerPoints = [[-halfW, -halfH], [halfW, -halfH], [halfW, halfH], [-halfW, halfH]];
+    const presets = { iso: [-0.35, 0.89], top: [0, Math.PI / 2], bottom: [Math.PI, -Math.PI / 2] };
+    const state = { mode: "3d", view: "iso", last2D: "top", yaw: presets.iso[0], pitch: presets.iso[1], zoom: 1, x: 0, y: 0 };
+    const holes = new Path2D();
+    board.holes.forEach(([x, y, diameter]) => {
+      holes.moveTo(x + diameter / 2, y);
+      holes.arc(x, y, diameter / 2, 0, Math.PI * 2);
+    });
+    const layers = Object.fromEntries(Object.entries(board.layers).map(([layer, operations]) => [
+      layer, operations.map(([dark, width, path]) => [dark, width, new Path2D(path)]),
+    ]));
+    const enabled = Object.fromEntries(checkboxes.map(input => [input.dataset.layer, input.checked]));
+    const imageScale = 1800 / maxSide;
+    const caches = new Map();
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    let queued = false;
+
+    function newImage() {
+      const image = document.createElement("canvas");
+      image.width = Math.round(w * imageScale);
+      image.height = Math.round(h * imageScale);
+      const surface = image.getContext("2d");
+      surface.setTransform(image.width / w, 0, 0, image.height / h, 0, 0);
+      surface.lineCap = "round";
+      surface.lineJoin = "round";
+      return [image, surface];
+    }
+
+    function layerImage(key, color) {
+      const id = key + color;
+      if (caches.has(id)) return caches.get(id);
+      const [image, surface] = newImage();
+      surface.fillStyle = surface.strokeStyle = color;
+      for (const [dark, width, path] of layers[key]) {
+        surface.globalCompositeOperation = dark ? "source-over" : "destination-out";
+        if (width > 0) {
+          surface.lineWidth = width;
+          surface.stroke(path);
+        } else {
+          surface.fill(path, width === 0 ? "evenodd" : "nonzero");
+        }
+      }
+      caches.set(id, image);
+      return image;
+    }
+
+    function cutDrills(surface) {
+      if (!enabled.holes) return;
+      surface.globalCompositeOperation = "destination-out";
+      surface.fill(holes);
+      surface.globalCompositeOperation = "source-over";
+    }
+
+    function paintTexture(side, exploded = false) {
+      const twoD = state.mode === "2d";
+      const id = ["surface", state.mode, side, exploded, ...Object.values(enabled)].join();
+      if (caches.has(id)) return caches.get(id);
+      const [image, surface] = newImage();
+      const colors = twoD ? palette.twoD : palette.threeD;
+      const opposite = side === "top" ? "bottom" : "top";
+      const paint = (key, opacity = 1) => {
+        if (!enabled[key]) return;
+        surface.globalAlpha = opacity;
+        surface.drawImage(layerImage(key, colors[key]), 0, 0, w, h);
+        surface.globalAlpha = 1;
+      };
+
+      if (twoD) {
+        surface.fillStyle = "#17242d";
+        surface.fillRect(0, 0, w, h);
+        paint(opposite + "-copper", .53);
+      } else {
+        const laminate = surface.createLinearGradient(0, 0, w, h);
+        laminate.addColorStop(0, "#343b29");
+        laminate.addColorStop(1, "#252d23");
+        surface.fillStyle = laminate;
+        surface.fillRect(0, 0, w, h);
+      }
+      if (!exploded) {
+        paint(side + "-copper");
+        if (side === "top") {
+          paint("paste");
+          paint("silk", twoD ? .86 : .96);
+        } else if (twoD) {
+          paint("paste", .25);
+          paint("silk", .25);
+        }
+      }
+      if (enabled.outline) {
+        surface.strokeStyle = twoD ? "#9eaea2" : "#788067";
+        surface.lineWidth = twoD ? .27 : .21;
+        const inset = surface.lineWidth / 2;
+        surface.strokeRect(inset, inset, w - 2 * inset, h - 2 * inset);
+      }
+      cutDrills(surface);
+      caches.set(id, image);
+      return image;
+    }
+
+    function paintSheet(key) {
+      const id = ["sheet", key, enabled.holes].join();
+      if (caches.has(id)) return caches.get(id);
+      const [image, surface] = newImage();
+      surface.drawImage(layerImage(key, palette.threeD[key]), 0, 0, w, h);
+      cutDrills(surface);
+      caches.set(id, image);
+      return image;
+    }
+
+    function stackGap() {
+      return state.mode === "2d" ? 0 : maxSide * Number(spacing.value) / 615;
+    }
+
+    function baseScale() {
+      const twoD = state.mode === "2d";
+      const angle = twoD ? 0 : presets.iso[0];
+      const oblique = Math.abs(Math.cos(angle)) + Math.abs(Math.sin(angle));
+      return Math.min((width - 44) / (maxSide * oblique), (height - 105) / (maxSide * (twoD ? 1 : 1.08)));
+    }
+
+    function fitBoard() {
+      const { yaw, pitch } = state;
+      const horizontal = w * Math.abs(Math.cos(yaw)) + h * Math.abs(Math.sin(yaw));
+      const vertical = Math.abs(Math.sin(pitch)) * (w * Math.abs(Math.sin(yaw)) + h * Math.abs(Math.cos(yaw)));
+      const gap = stackGap();
+      const topGap = enabled.silk ? 2.3 : enabled.paste ? 1.65 : enabled["top-copper"] ? 1 : 0;
+      const bottomGap = enabled["bottom-copper"] ? gap : 0;
+      const topDepth = thickness / 2 + gap * topGap;
+      const bottomDepth = thickness / 2 + bottomGap;
+      const depth = Math.abs(Math.cos(pitch)) * (topDepth + bottomDepth);
+      const scale = Math.min((width - 44) / horizontal, (height - 105) / (vertical + depth));
+      state.zoom = scale / baseScale();
+      state.x = 0;
+      state.y = scale * Math.cos(pitch) * (topDepth - bottomDepth) / 2;
+    }
+
+    function draw() {
+      queued = false;
+      if (!width || !height) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      const twoD = state.mode === "2d";
+      const sin = Math.sin(state.yaw), cos = Math.cos(state.yaw);
+      const elevation = Math.sin(state.pitch), sideDepth = Math.cos(state.pitch);
+      const gap = stackGap();
+      const scale = baseScale() * state.zoom;
+      const cx = width / 2 + state.x;
+      const cy = height / 2 + state.y;
+      const frontSide = elevation >= 0 ? "top" : "bottom";
+      const a = scale * cos, b = scale * sin * elevation;
+      const c = -scale * sin, d = scale * cos * elevation;
+      const centerY = z => cy - scale * sideDepth * z;
+      const project = ([x,y], z) => [cx + a*x + c*y, centerY(z) + b*x + d*y];
+
+      function panel(image, z) {
+        ctx.setTransform(dpr*a, dpr*b, dpr*c, dpr*d, dpr*cx, dpr*centerY(z));
+        ctx.drawImage(image, -halfW, -halfH, w, h);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function polygon(points, color) {
+        ctx.beginPath();
+        points.forEach(([x, y], index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+      }
+
+      function substrate() {
+        if (!twoD) {
+          cornerPoints.forEach((point, index) => {
+            const next = cornerPoints[(index + 1) % 4];
+            const cameraDistance = sin * (point[0] + next[0]) + cos * (point[1] + next[1]);
+            if (cameraDistance <= 1e-6) return;
+            const bottom = -thickness/2, top = thickness/2;
+            polygon([project(point, bottom), project(next, bottom), project(next, top), project(point, top)],
+              index % 2 ? "#69714d" : "#96906a");
+          });
+        }
+        const faceZ = twoD ? 0 : Math.sign(elevation) * thickness / 2;
+        panel(paintTexture(frontSide, Boolean(gap)), faceZ);
+      }
+
+      if (gap) {
+        const stack = [
+          ["bottom-copper", -gap - thickness / 2],
+          [null, 0],
+          ["top-copper", gap + thickness / 2],
+          ["paste", gap * 1.65 + thickness / 2],
+          ["silk", gap * 2.3 + thickness / 2],
+        ];
+        if (elevation < 0) stack.reverse();
+        for (const [layer, z] of stack) {
+          if (layer === null) substrate();
+          else if (enabled[layer]) panel(paintSheet(layer), z);
+        }
+      } else {
+        substrate();
+      }
+    }
+
+    function redraw() {
+      if (!queued) {
+        queued = true;
+        requestAnimationFrame(draw);
+      }
+    }
+
+    function syncControls() {
+      modeButtons.forEach(button => button.setAttribute("aria-pressed", button.dataset.mode === state.mode));
+      viewButtons.forEach(button => {
+        button.hidden = button.dataset.view === "iso" && state.mode === "2d";
+        button.setAttribute("aria-pressed", button.dataset.view === state.view);
+      });
+      root.querySelector(".pcb-explode").hidden = state.mode === "2d";
+      root.querySelector(".pcb-layer-count").textContent = `${Object.values(enabled).filter(Boolean).length} / ${checkboxes.length} visible`;
+      root.querySelector("output").textContent = spacing.value + "%";
+      const colors = state.mode === "2d" ? palette.twoD : palette.threeD;
+      for (const checkbox of checkboxes) {
+        const color = colors[checkbox.dataset.layer];
+        if (color) checkbox.closest("label").querySelector(".pcb-swatch").style.setProperty("--swatch", color);
+      }
+      note.textContent = state.mode === "2d" ? "Drag to pan · Scroll to zoom" : "Drag to orbit · Scroll to zoom";
+    }
+
+    function setView(view) {
+      state.view = view;
+      [state.yaw, state.pitch] = presets[view];
+      state.zoom = 1;
+      state.x = state.y = 0;
+      if (state.mode === "2d") state.last2D = view;
+      syncControls();
+      redraw();
+    }
+
+    function zoomBy(factor) {
+      state.zoom = Math.max(.4, Math.min(10, state.zoom * factor));
+      redraw();
+    }
+
+    modeButtons.forEach(button => button.addEventListener("click", () => {
+      if (state.mode === button.dataset.mode) return;
+      state.mode = button.dataset.mode;
+      setView(state.mode === "2d" ? state.last2D : "iso");
+    }));
+    viewButtons.forEach(button => button.addEventListener("click", () => setView(button.dataset.view)));
+    zoomButtons.forEach(button => button.addEventListener("click", () => {
+      if (button.dataset.zoom === "fit") {
+        fitBoard();
+        redraw();
+      } else {
+        zoomBy(button.dataset.zoom === "in" ? 1.25 : .8);
+      }
+    }));
+    checkboxes.forEach(input => input.addEventListener("change", () => {
+      enabled[input.dataset.layer] = input.checked;
+      for (const key of caches.keys()) if (key.startsWith("surface,")) caches.delete(key);
+      syncControls();
+      redraw();
+    }));
+    spacing.addEventListener("input", () => {
+      if (Number(spacing.value) > 0 && (state.view === "top" || state.view === "bottom")) setView("iso");
+      syncControls();
+      redraw();
+    });
+
+    const pointers = new Map();
+    let dragged = false;
+    canvas.addEventListener("contextmenu", event => event.preventDefault());
+    canvas.addEventListener("pointerdown", event => {
+      if (event.button !== 0 && event.button !== 2) return;
+      canvas.setPointerCapture(event.pointerId);
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, pan: event.button === 2 || event.shiftKey });
+      dragged = false;
+    });
+    canvas.addEventListener("pointermove", event => {
+      const previous = pointers.get(event.pointerId);
+      if (!previous) return;
+      const dx = event.clientX - previous.x;
+      const dy = event.clientY - previous.y;
+      const other = [...pointers.entries()].find(([id]) => id !== event.pointerId)?.[1];
+      if (other) {
+        const last = Math.hypot(previous.x - other.x, previous.y - other.y);
+        const next = Math.hypot(event.clientX - other.x, event.clientY - other.y);
+        if (last > 2 && next > 2) zoomBy(next / last);
+      } else if (state.mode === "2d" || previous.pan) {
+        state.x += dx;
+        state.y += dy;
+      } else {
+        state.yaw += dx * .009;
+        state.pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, state.pitch - dy * .009));
+        if (!dragged) {
+          state.view = null;
+          syncControls();
+        }
+      }
+      previous.x = event.clientX;
+      previous.y = event.clientY;
+      dragged = true;
+      redraw();
+    });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      canvas.addEventListener(type, event => pointers.delete(event.pointerId));
+    }
+    canvas.addEventListener("wheel", event => {
+      event.preventDefault();
+      const multiplier = event.deltaMode === 1 ? 15 : event.deltaMode === 2 ? 120 : 1;
+      zoomBy(Math.exp(-event.deltaY * multiplier * .0018));
+    }, { passive: false });
+
+    new ResizeObserver(([entry]) => {
+      ({ width, height } = entry.contentRect);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      redraw();
+    }).observe(canvas);
+
+    root.querySelector(".pcb-board-meta").textContent = `${w.toFixed(1)} × ${h.toFixed(1)} mm · ${board.copperLayers} copper layers · ${board.holes.length} drill holes`;
+    syncControls();
+    message.hidden = true;
+    redraw();
+  } catch (error) {
+    console.error(error);
+    message.textContent = "The sample board could not be rendered in this browser.";
+  }
+})();
+</script>
+</body>
+</html>
