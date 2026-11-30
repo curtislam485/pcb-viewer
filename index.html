@@ -873,6 +873,7 @@ const PcbImport = (() => {
   const fileInput = root.querySelector(".pcb-file");
   const importNote = root.querySelector(".pcb-import-note");
   const exportButton = root.querySelector(".pcb-export");
+  const previewEdge = 1920;
   const defaultNote = importNote.textContent;
   const sampleEntry = { id: "sample", title: "DC Motor Driver" };
   const layerLabels = {
@@ -928,6 +929,7 @@ const PcbImport = (() => {
       const image = new Image();
       image.src = data;
       await image.decode();
+      if (Math.max(image.naturalWidth, image.naturalHeight) > previewEdge) throw new Error("Preview layer is too large.");
       masks[key] = image;
     }));
     return { w, h, thickness, title: entry.title, outlines: preview.outlines, holes: [], masks, layers: {},
@@ -1052,8 +1054,12 @@ const PcbImport = (() => {
       return input;
     });
     const enabled = Object.fromEntries(checkboxes.map(input => [input.dataset.layer, input.checked]));
-    const imageScale = (board.masks ? 640 : 1500) / maxSide;
+    const textureEdge = board.masks
+      ? Math.max(1, ...Object.values(board.masks).map(image => Math.max(image.naturalWidth, image.naturalHeight)))
+      : previewEdge;
+    const imageScale = textureEdge / maxSide;
     const caches = new Map();
+    let layerScratch;
     let width = 0;
     let height = 0;
     let dpr = 1;
@@ -1070,10 +1076,8 @@ const PcbImport = (() => {
       return [image, surface];
     }
 
-    function layerImage(key, color) {
-      const id = key + color;
-      if (caches.has(id)) return caches.get(id);
-      const [image, surface] = newImage();
+    function paintLayer(surface, key, color) {
+      surface.globalCompositeOperation = "source-over";
       surface.fillStyle = surface.strokeStyle = color;
       if (board.masks?.[key]) {
         surface.drawImage(board.masks[key], 0, 0, w, h);
@@ -1089,7 +1093,13 @@ const PcbImport = (() => {
           surface.fill(path, width === 0 ? "evenodd" : "nonzero");
         }
       }
-      caches.set(id, image);
+      surface.globalCompositeOperation = "source-over";
+    }
+
+    function layerImage(key, color) {
+      const [image, surface] = layerScratch ??= newImage();
+      surface.clearRect(0, 0, w, h);
+      paintLayer(surface, key, color);
       return image;
     }
 
@@ -1114,7 +1124,7 @@ const PcbImport = (() => {
 
     function paintTexture(side, exploded = false) {
       const twoD = state.mode === "2d";
-      const id = ["surface", state.mode, side, exploded, ...Object.values(enabled)].join();
+      const id = ["surface", state.mode, side, exploded].join();
       if (caches.has(id)) return caches.get(id);
       const [image, surface] = newImage();
       surface.clip(profile, "evenodd");
@@ -1165,7 +1175,7 @@ const PcbImport = (() => {
     }
 
     function paintSheet(key) {
-      const id = ["sheet", key, enabled.holes].join();
+      const id = ["sheet", key].join();
       if (caches.has(id)) return caches.get(id);
       const [image, surface] = newImage();
       surface.clip(profile, "evenodd");
@@ -1208,6 +1218,7 @@ const PcbImport = (() => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
       const twoD = state.mode === "2d";
+      ctx.imageSmoothingQuality = twoD ? "high" : "medium";
       const sin = Math.sin(state.yaw), cos = Math.cos(state.yaw);
       const elevation = Math.sin(state.pitch), sideDepth = Math.cos(state.pitch);
       const gap = stackGap();
@@ -1313,6 +1324,7 @@ const PcbImport = (() => {
     modeButtons.forEach(button => listen(button, "click", () => {
       if (state.mode === button.dataset.mode) return;
       state.mode = button.dataset.mode;
+      caches.clear();
       setView(state.mode === "2d" ? state.last2D : "iso");
     }));
     viewButtons.forEach(button => listen(button, "click", () => setView(button.dataset.view)));
@@ -1326,7 +1338,9 @@ const PcbImport = (() => {
     }));
     checkboxes.forEach(input => listen(input, "change", () => {
       enabled[input.dataset.layer] = input.checked;
-      for (const key of caches.keys()) if (key.startsWith("surface,")) caches.delete(key);
+      for (const key of caches.keys()) {
+        if (input.dataset.layer === "holes" || key.startsWith("surface,")) caches.delete(key);
+      }
       syncControls();
       redraw();
     }));
@@ -1384,7 +1398,7 @@ const PcbImport = (() => {
 
     const observer = new ResizeObserver(([entry]) => {
       ({ width, height } = entry.contentRect);
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 3);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       redraw();
@@ -1392,20 +1406,15 @@ const PcbImport = (() => {
     observer.observe(canvas);
     signal.addEventListener("abort", () => observer.disconnect(), { once: true });
     listen(exportButton, "click", () => {
-      const pixelScale = 640 / maxSide;
-      const previewCanvas = document.createElement("canvas");
-      previewCanvas.width = Math.max(1, Math.round(w * pixelScale));
-      previewCanvas.height = Math.max(1, Math.round(h * pixelScale));
-      const surface = previewCanvas.getContext("2d");
+      const [previewCanvas, surface] = newImage();
       const masks = {};
       for (const key of Object.keys(layers)) {
-        surface.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
-        surface.drawImage(layerImage(key, "#ffffff"), 0, 0, previewCanvas.width, previewCanvas.height);
+        surface.clearRect(0, 0, w, h);
+        paintLayer(surface, key, "#ffffff");
         masks[key] = previewCanvas.toDataURL("image/png");
       }
       if (holeCount) {
-        surface.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
-        surface.setTransform(previewCanvas.width / w, 0, 0, previewCanvas.height / h, 0, 0);
+        surface.clearRect(0, 0, w, h);
         surface.fillStyle = surface.strokeStyle = "#ffffff";
         surface.lineCap = "round";
         markDrills(surface);
@@ -1421,7 +1430,7 @@ const PcbImport = (() => {
       link.download = "board.json";
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setStatus("Preview exported. It includes reduced-resolution layer images and the board outline.");
+      setStatus(`Preview exported. It includes layer images up to ${previewEdge} pixels across and the board outline.`);
     });
     root.querySelector(".pcb-board-meta").textContent = `${w.toFixed(1)} × ${h.toFixed(1)} mm · ${board.copperLayers} copper layers · ${holeCount} drill holes`;
     syncControls();
