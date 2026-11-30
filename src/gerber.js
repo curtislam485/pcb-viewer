@@ -76,10 +76,12 @@ const PcbImport = (() => {
       const [type, ...parts] = functionMatch[1].toLowerCase().split(",");
       const side = parts.includes("top") ? "top" : parts.some(s => s === "bot" || s === "bottom") ? "bottom" : "";
       if (type === "profile") return "outline";
+      if ((type === "plated" || type === "nonplated") && parts.includes("drill")) return "gerber-drill";
       if (type === "copper") return side ? side + "-copper" : "inner-copper";
       if (side && type === "soldermask") return side + "-mask";
       if (side && type === "legend") return side === "top" ? "silk" : "bottom-silk";
       if (side && type === "paste") return side === "top" ? "paste" : "bottom-paste";
+      if (type === "other") return undefined;
     }
     const naming = [
       [/edge[_ -]cuts|outline|\.g(?:ko|m1|ml)$/i, "outline"],
@@ -122,13 +124,17 @@ const PcbImport = (() => {
     if (!format) throw new Error("Expected an absolute RS-274X Gerber file.");
     const scale = /%MOIN\*%|\bG70\*/i.test(text) ? 25.4 : 1;
     const units = (value, axis) => scale * coordinate(value, +format[axis === "X" ? 2 : 4], +format[axis === "X" ? 3 : 5], format[1] === "T");
-    const apertures = new Map();
+    const apertures = new Map(), macros = new Map();
     const strokes = [];
     let dark = true, drawing = 2, interpolation = 1, aperture, region;
     let previous = [0, 0];
 
     for (const block of text.split("%")) {
-      if (block.trimStart().startsWith("AM")) continue;
+      if (block.trimStart().startsWith("AM")) {
+        const [name, ...primitives] = block.trim().split("*").map(command => command.trim()).filter(Boolean);
+        macros.set(name.slice(2), primitives.filter(command => !/^0\s/.test(command)));
+        continue;
+      }
       for (const raw of block.split("*")) {
         let command = raw.trim();
         if (!command || /^(G04|TF|TA|TD|TO|FS|MO|G70$|G71$|G75$|G90$|M0[02]$)/.test(command)) continue;
@@ -136,10 +142,11 @@ const PcbImport = (() => {
           dark = command === "LPD";
           continue;
         }
-        const add = command.match(/^ADD(\d+)([\w.-]+),([\d.Xx+-]+)$/);
+        const add = command.match(/^ADD(\d+)([\w.-]+)(?:,([\d.Xx+-]+))?$/);
         if (add) {
-          const params = add[3].split(/[Xx]/).map(Number);
-          apertures.set(+add[1], { kind: add[2], params, scale });
+          const params = add[3] ? add[3].split(/[Xx]/).map(Number) : [];
+          const macro = macros.get(add[2]);
+          apertures.set(+add[1], { kind: add[2], params, scale, macro });
           continue;
         }
         if (command === "G36") { region = []; continue; }
@@ -161,9 +168,9 @@ const PcbImport = (() => {
         }
         if (operation && +operation[1] >= 1 && +operation[1] <= 3) {
           drawing = +operation[1];
-          continue;
-        }
-        if (!/^(?:[XYIJ][+-]?(?:\d+\.?\d*|\.\d+))+(?:D0?[123])?$/.test(command)) {
+          // A standalone D03 flashes at the current point, as used by Altium.
+          if (drawing !== 3) continue;
+        } else if (!/^(?:[XYIJ][+-]?(?:\d+\.?\d*|\.\d+))+(?:D0?[123])?$/.test(command)) {
           throw new Error("Unsupported Gerber instruction. Export standard KiCad-style Gerbers without panel repeats or transforms.");
         }
         const words = Object.fromEntries([...command.matchAll(/([XYIJD])([+-]?(?:\d+\.?\d*|\.\d+))/g)].map(m => [m[1], m[2]]));
@@ -223,18 +230,46 @@ const PcbImport = (() => {
     return loops;
   }
 
+  function circlePath(x, y, r) {
+    return `M${n(x-r)} ${y}a${n(r)} ${n(r)} 0 1 1 ${n(2*r)} 0a${n(r)} ${n(r)} 0 1 1 ${n(-2*r)} 0Z`;
+  }
+
+  function macroPath(macro, [x, y], scale, plot) {
+    if (!macro.length || macro.length > 64) throw new Error("Unsupported Gerber aperture macro.");
+    return macro.map(command => {
+      const fields = command.split(",").map(value => value.trim());
+      if (!fields.every(value => /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(value))) {
+        throw new Error("Only constant circle and center-line aperture primitives are supported.");
+      }
+      const [type, exposure, width, ...params] = fields.map(Number);
+      const circle = type === 1 && (params.length === 2 || params.length === 3);
+      const rectangle = type === 21 && params.length === 4;
+      if (exposure !== 1 || (!circle && !rectangle) || !fields.every(value => Number.isFinite(Number(value)))) {
+        throw new Error("Only solid circle and center-line aperture primitives are supported.");
+      }
+      const [height, cx, cy, rotation = 0] = circle ? [width, ...params] : params;
+      const theta = rotation * Math.PI / 180;
+      const c = Math.cos(theta), s = Math.sin(theta);
+      const point = (dx, dy) => plot([x + scale * (dx*c - dy*s), y + scale * (dx*s + dy*c)]);
+      if (circle) return circlePath(...point(cx, cy), width * scale / 2);
+      const hw = width / 2, hh = height / 2;
+      return "M" + [[-hw, hh], [hw, hh], [hw, -hh], [-hw, -hh]]
+        .map(([dx, dy]) => point(cx + dx, cy + dy).join(" ")).join("L") + "Z";
+    }).join("");
+  }
+
   function flash(op, plot) {
     const [x, y] = op.point;
-    const { kind, scale, params } = op.aperture;
+    const { kind, scale, params, macro } = op.aperture;
+    if (macro && !params.length) return macroPath(macro, op.point, scale, plot);
     const sizes = params.map(value => value * scale);
     const [centerX, centerY] = plot([x, y]);
-    const circle = r => `M${n(centerX-r)} ${centerY}a${n(r)} ${n(r)} 0 1 0 ${n(2*r)} 0a${n(r)} ${n(r)} 0 1 0 ${n(-2*r)} 0Z`;
-    if (kind === "C") return circle(sizes[0] / 2);
+    if (kind === "C") return circlePath(centerX, centerY, sizes[0] / 2);
     if (kind === "P") {
       const sides = params[1], angle = (params[2] ?? 0) * Math.PI / 180;
       if (!Number.isInteger(sides) || sides < 3 || sides > 12) throw new Error("Invalid polygon aperture.");
       return Array.from({ length: sides }, (_, i) => {
-        const theta = angle + 2 * Math.PI * i / sides;
+        const theta = angle - 2 * Math.PI * i / sides;
         return (i ? "L" : "M") + plot([x + sizes[0] / 2 * Math.cos(theta), y + sizes[0] / 2 * Math.sin(theta)]).join(" ");
       }).join("") + "Z";
     }
@@ -374,7 +409,7 @@ const PcbImport = (() => {
     const layers = {};
     let copperLayers = 0;
     for (const [key, group] of groups) {
-      if (key === "job" || key === "outline" || key === "drill") continue;
+      if (key === "job" || key === "outline" || key === "drill" || key === "gerber-drill") continue;
       const drawing = group.flatMap(file => {
         try { return paths(gerber(file.text), plot); }
         catch (error) { throw new Error(file.name + " — " + error.message); }
@@ -389,6 +424,11 @@ const PcbImport = (() => {
       try { return drills(file.text, plot); }
       catch (error) { throw new Error(file.name + " — " + error.message); }
     });
+    const gerberDrills = (groups.get("gerber-drill") ?? []).flatMap(file => gerber(file.text));
+    if (gerberDrills.some(op => op.kind !== "flash" || !op.dark)) {
+      throw new Error("This viewer supports flashed holes in Gerber drill layers.");
+    }
+    const drillPath = gerberDrills.map(op => flash(op, plot)).join("");
     let job = {};
     try { job = JSON.parse(groups.get("job")?.[0]?.text ?? "{}").GeneralSpecs ?? {}; } catch {}
     const thickness = Number(job.BoardThickness);
@@ -396,7 +436,8 @@ const PcbImport = (() => {
       ? files[0].name.replace(/\.zip$/i, "")
       : outlineFiles[0].name.replace(/(?:[-_ .]*Edge[_ -]?Cuts)?\.[^.]+$/i, "");
     return { title: name || "Imported board", w, h, thickness: thickness > 0 && thickness < 25 ? thickness : 1.6,
-      copperLayers: Number(job.LayerNumber) || copperLayers, layers, holes, outlines: world.map(loop => loop.map(plot)) };
+      copperLayers: Number(job.LayerNumber) || copperLayers, layers, holes, drillPath,
+      holeCount: holes.length + gerberDrills.length, outlines: world.map(loop => loop.map(plot)) };
   }
 
   return { read };

@@ -6,7 +6,7 @@ PCB Workbench is a PCB viewer built with native browser graphics. It opens to a 
 
 Open `index.html` in a current browser. The sample and local imports work offline. **Import Gerbers** accepts a ZIP or individual fabrication exports. Include a closed outline, such as a KiCad `Edge_Cuts.gbr`, and the layers you want to inspect. Include Excellon drill files to show holes.
 
-The importer supports common absolute RS-274X Gerbers and Excellon decimal coordinates or an explicit coordinate format. KiCad exports work well. CAD project files, arbitrary aperture macros, panel repeats, and Excellon routed paths are outside the supported import format.
+The importer supports common absolute RS-274X Gerbers and Excellon decimal coordinates or an explicit coordinate format. It also reads Altium exports with solid circle and center-line aperture macros using constant parameters and flashed Gerber X2 drill layers. CAD project files, general aperture macro expressions, panel repeats, and routed drill paths are outside the supported import format.
 
 **Export public preview** creates `board.json` with reduced-resolution layer images and outline geometry for the gallery. Imports stay in the browser tab, and the export is saved locally.
 

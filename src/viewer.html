@@ -457,7 +457,8 @@ __GERBER_IMPORT__
     }
     const presets = { iso: [-0.35, 0.89], top: [0, Math.PI / 2], bottom: [Math.PI, -Math.PI / 2] };
     const state = { mode: "3d", view: "iso", last2D: "top", yaw: presets.iso[0], pitch: presets.iso[1], zoom: 1, x: 0, y: 0 };
-    const holes = new Path2D();
+    const holeCount = board.holeCount ?? board.holes.length;
+    const holes = board.drillPath ? new Path2D(board.drillPath) : new Path2D();
     const slots = [];
     board.holes.forEach(([x, y, diameter, endX, endY]) => {
       if (endX !== undefined) { slots.push([x, y, diameter, endX, endY]); return; }
@@ -469,7 +470,7 @@ __GERBER_IMPORT__
     ]));
     layersList.replaceChildren();
     const available = new Set([...Object.keys(layers), ...Object.keys(board.masks ?? {}), "outline"]);
-    if (board.holes.length) available.add("holes");
+    if (holeCount) available.add("holes");
     const checkboxes = Object.entries(layerLabels).filter(([key]) => available.has(key)).map(([key, title]) => {
       const row = document.createElement("label");
       const swatch = document.createElement("span");
@@ -837,7 +838,7 @@ __GERBER_IMPORT__
         surface.drawImage(layerImage(key, "#ffffff"), 0, 0, previewCanvas.width, previewCanvas.height);
         masks[key] = previewCanvas.toDataURL("image/png");
       }
-      if (board.holes.length) {
+      if (holeCount) {
         surface.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
         surface.setTransform(previewCanvas.width / w, 0, 0, previewCanvas.height / h, 0, 0);
         surface.fillStyle = surface.strokeStyle = "#ffffff";
@@ -847,7 +848,7 @@ __GERBER_IMPORT__
       }
       const rounded = value => Number(value.toFixed(2));
       const preview = { version: 1, w: rounded(w), h: rounded(h), thickness: rounded(thickness),
-        copperLayers: board.copperLayers, holeCount: board.holes.length,
+        copperLayers: board.copperLayers, holeCount,
         outlines: outlines.map(loop => loop.map(point => point.map(rounded))), masks };
       const url = URL.createObjectURL(new Blob([JSON.stringify(preview)], { type: "application/json" }));
       const link = document.createElement("a");
@@ -857,7 +858,7 @@ __GERBER_IMPORT__
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setStatus("Preview exported. It includes reduced-resolution layer images and the board outline.");
     });
-    root.querySelector(".pcb-board-meta").textContent = `${w.toFixed(1)} × ${h.toFixed(1)} mm · ${board.copperLayers} copper layers · ${board.holeCount ?? board.holes.length} drill holes`;
+    root.querySelector(".pcb-board-meta").textContent = `${w.toFixed(1)} × ${h.toFixed(1)} mm · ${board.copperLayers} copper layers · ${holeCount} drill holes`;
     syncControls();
     message.hidden = true;
     redraw();
