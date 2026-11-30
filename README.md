@@ -1,20 +1,24 @@
 # PCB Workbench
 
-PCB Workbench is a read-only PCB viewer built with native browser graphics. It opens to a preloaded demo with toggleable fabrication layers, top and bottom views, a rotatable 3D bare board, and an exploded layer view.
+PCB Workbench is a PCB viewer built with native browser graphics. It opens to a preloaded demo with toggleable fabrication layers, top and bottom views, a rotatable 3D bare board, and an exploded layer view. The portfolio can supply a public gallery at `../pcb-previews/gallery.json`.
 
 ## Run locally
 
-Open `index.html` in a current browser. The page works offline.
+Open `index.html` in a current browser. The sample and local imports work offline. **Import Gerbers** accepts a ZIP or individual fabrication exports. Include a closed outline, such as a KiCad `Edge_Cuts.gbr`, and the layers you want to inspect. Include Excellon drill files to show holes.
+
+The importer supports common absolute RS-274X Gerbers and Excellon decimal coordinates or an explicit coordinate format. KiCad exports work well. CAD project files, arbitrary aperture macros, panel repeats, and Excellon routed paths are outside the supported import format.
+
+**Export public preview** creates `board.json` with reduced-resolution layer images and outline geometry for the gallery. Imports stay in the browser tab, and the export is saved locally.
 
 ## Edit and rebuild
 
-Edit `src/viewer.html`, then regenerate the standalone page with Python 3.11 or newer.
+Edit `src/viewer.html` or `src/gerber.js`, then regenerate the standalone page with Python 3.11 or newer.
 
 ```sh
 python scripts/build.py
 ```
 
-The build converts the bundled sample Gerber and drill files into drawing paths and embeds them in `index.html`. The converter currently supports the KiCad format and rectangular outline used by the demo.
+The build converts the bundled sample Gerber and drill files into drawing paths and embeds them with the importer in `index.html`.
 
 ## Sample board
 

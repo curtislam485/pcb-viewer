@@ -216,6 +216,7 @@ def main():
     for placeholder, value in {
         "__BOARD_DATA__": encoded,
         "__BOARD_LICENSE__": sample_license.replace("-->", "-- >"),
+        "__GERBER_IMPORT__": (root / "src" / "gerber.js").read_text(encoding="utf-8"),
     }.items():
         if html.count(placeholder) != 1:
             raise ValueError(f"Expected one {placeholder} placeholder in src/viewer.html")
