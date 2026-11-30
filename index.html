@@ -138,7 +138,10 @@ express Statement of Purpose.
 <section id="curtis-pcb-workbench" aria-labelledby="pcb-workbench-title">
   <div class="pcb-library">
     <div class="pcb-gallery" aria-label="Boards"></div>
-    <button type="button" class="pcb-import">Import Gerbers</button>
+    <div class="pcb-library-actions">
+      <a class="pcb-portfolio" href="https://curtislam485.github.io/#other-projects">Portfolio</a>
+      <button type="button" class="pcb-import">Import Gerbers</button>
+    </div>
     <input class="pcb-file" type="file" multiple hidden
       accept=".zip,.gbr,.ger,.drl,.xln,.txt,.gbrjob,.gtl,.gbl,.gts,.gbs,.gto,.gbo,.gtp,.gbp,.gko,.gm1,.gml">
   </div>
@@ -214,9 +217,12 @@ express Statement of Purpose.
 #curtis-pcb-workbench *, #curtis-pcb-workbench *::before, #curtis-pcb-workbench *::after { box-sizing: border-box; }
 #curtis-pcb-workbench [hidden] { display: none !important; }
 #curtis-pcb-workbench .pcb-library { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 13px 24px 0; }
+#curtis-pcb-workbench .pcb-library-actions { display: flex; flex-shrink: 0; gap: 6px; }
 #curtis-pcb-workbench .pcb-gallery { display: flex; flex-wrap: wrap; gap: 5px; }
 #curtis-pcb-workbench .pcb-gallery button { white-space: normal; text-align: left; overflow-wrap: anywhere; }
-#curtis-pcb-workbench .pcb-import, #curtis-pcb-workbench .pcb-export { border-color: var(--line); color: var(--accent); }
+#curtis-pcb-workbench .pcb-import, #curtis-pcb-workbench .pcb-export,
+#curtis-pcb-workbench .pcb-portfolio { border-color: var(--line); color: var(--accent); }
+#curtis-pcb-workbench .pcb-portfolio { text-decoration: none; }
 #curtis-pcb-workbench .pcb-import-note { margin: 5px 24px 0; font-size: 12px; color: var(--secondary); }
 #curtis-pcb-workbench .pcb-import-note[data-error] { color: #ffc4b9; }
 #curtis-pcb-workbench .pcb-footer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
@@ -257,7 +263,7 @@ express Statement of Purpose.
   border-radius: 8px;
   background: var(--shell);
 }
-#curtis-pcb-workbench button {
+#curtis-pcb-workbench button, #curtis-pcb-workbench .pcb-portfolio {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -272,7 +278,7 @@ express Statement of Purpose.
   font: 500 12px/1 system-ui, sans-serif;
   white-space: nowrap;
 }
-#curtis-pcb-workbench button:hover:not(:disabled) { color: var(--text); background: var(--panel); }
+#curtis-pcb-workbench button:hover:not(:disabled), #curtis-pcb-workbench .pcb-portfolio:hover { color: var(--text); background: var(--panel); }
 #curtis-pcb-workbench button[aria-pressed="true"] { background: var(--active); border-color: #3b5140; color: var(--accent); }
 #curtis-pcb-workbench button:focus-visible, #curtis-pcb-workbench a:focus-visible,
 #curtis-pcb-workbench input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -352,7 +358,8 @@ express Statement of Purpose.
   #curtis-pcb-workbench .pcb-footer { padding-inline: 13px; }
 }
 @media (pointer: coarse) {
-  #curtis-pcb-workbench button, #curtis-pcb-workbench .pcb-layers label { min-height: 44px; }
+  #curtis-pcb-workbench button, #curtis-pcb-workbench .pcb-portfolio,
+  #curtis-pcb-workbench .pcb-layers label { min-height: 44px; }
 }
 </style>
 <script>
