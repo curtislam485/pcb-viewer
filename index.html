@@ -477,6 +477,10 @@ const PcbImport = (() => {
     return files;
   }
 
+  function innerCopper(number) {
+    return Number.isInteger(number) && number >= 2 && number <= 128 ? `inner-${number}-copper` : "inner-copper";
+  }
+
   function layerFor({ name, text }) {
     if (/\.gbrjob$/i.test(name)) return "job";
     if (/\bM48\b/.test(text.slice(0, 2048))) return "drill";
@@ -486,16 +490,20 @@ const PcbImport = (() => {
       const side = parts.includes("top") ? "top" : parts.some(s => s === "bot" || s === "bottom") ? "bottom" : "";
       if (type === "profile") return "outline";
       if ((type === "plated" || type === "nonplated") && parts.includes("drill")) return "gerber-drill";
-      if (type === "copper") return side ? side + "-copper" : "inner-copper";
+      if (type === "copper") {
+        if (side) return side + "-copper";
+        return innerCopper(Number(parts[0]?.match(/^l(\d+)$/)?.[1]));
+      }
       if (side && type === "soldermask") return side + "-mask";
       if (side && type === "legend") return side === "top" ? "silk" : "bottom-silk";
       if (side && type === "paste") return side === "top" ? "paste" : "bottom-paste";
       if (type === "other") return undefined;
     }
+    const innerIndex = name.match(/(?:in(\d+)[_ .-]cu\b|\.g(\d+)$)/i);
+    if (innerIndex) return innerCopper(Number(innerIndex[1] ?? innerIndex[2]) + 1);
     const naming = [
       [/edge[_ -]cuts|outline|\.g(?:ko|m1|ml)$/i, "outline"],
       [/f[_ .-]cu\b|\.gtl$/i, "top-copper"], [/b[_ .-]cu\b|\.gbl$/i, "bottom-copper"],
-      [/(?:in\d+[_ .-]cu\b|\.g\d+$)/i, "inner-copper"],
       [/f[_ .-]mask\b|\.gts$/i, "top-mask"], [/b[_ .-]mask\b|\.gbs$/i, "bottom-mask"],
       [/f[_ .-](?:silk(?:screen|s)?)\b|\.gto$/i, "silk"], [/b[_ .-](?:silk(?:screen|s)?)\b|\.gbo$/i, "bottom-silk"],
       [/f[_ .-]paste\b|\.gtp$/i, "paste"], [/b[_ .-]paste\b|\.gbp$/i, "bottom-paste"],
@@ -877,7 +885,7 @@ const PcbImport = (() => {
   const defaultNote = importNote.textContent;
   const sampleEntry = { id: "sample", title: "DC Motor Driver" };
   const layerLabels = {
-    "top-copper": "Top copper", "bottom-copper": "Bottom copper", "inner-copper": "Inner copper",
+    "top-copper": "Top copper", "inner-copper": "Inner copper (combined)", "bottom-copper": "Bottom copper",
     "top-mask": "Top solder mask", "bottom-mask": "Bottom solder mask",
     silk: "Top silkscreen", "bottom-silk": "Bottom silkscreen", paste: "Top paste", "bottom-paste": "Bottom paste",
     outline: "Board outline", holes: "Drill holes",
@@ -885,6 +893,11 @@ const PcbImport = (() => {
   const idPattern = /^[a-z0-9][a-z0-9-]{0,47}$/;
   const galleryBase = new URL("../pcb-previews/", location.href);
   let activeRenderer, activeId, sequence = 0;
+
+  function innerCopperNumber(key) {
+    const number = Number(key.match(/^inner-([1-9]\d{0,2})-copper$/)?.[1]);
+    return number >= 2 && number <= 128 ? number : 0;
+  }
 
   const layersToggle = root.querySelector(".pcb-layers-toggle");
   layersToggle.addEventListener("click", () => {
@@ -925,7 +938,8 @@ const PcbImport = (() => {
     if (![w, h, thickness].every(v => Number.isFinite(v) && v > 0)) throw new Error("The board preview has invalid dimensions.");
     const masks = {};
     await Promise.all(Object.entries(preview.masks).map(async ([key, data]) => {
-      if (!Object.hasOwn(layerLabels, key) || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data)) throw new Error("Invalid preview layer.");
+      if ((!Object.hasOwn(layerLabels, key) && !innerCopperNumber(key)) ||
+          !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data)) throw new Error("Invalid preview layer.");
       const image = new Image();
       image.src = data;
       await image.decode();
@@ -1038,7 +1052,18 @@ const PcbImport = (() => {
     layersList.replaceChildren();
     const available = new Set([...Object.keys(layers), ...Object.keys(board.masks ?? {}), "outline"]);
     if (holeCount) available.add("holes");
-    const checkboxes = Object.entries(layerLabels).filter(([key]) => available.has(key)).map(([key, title]) => {
+    const numberedInner = [...available].filter(innerCopperNumber).sort((a, b) => innerCopperNumber(a) - innerCopperNumber(b));
+    const innerLayers = [...numberedInner];
+    if (available.has("inner-copper")) innerLayers.push("inner-copper");
+    const inner2D = ["#cd90fb", "#69d5cd", "#f5c074", "#9faefc"];
+    const inner3D = ["#b98050", "#b69b60", "#c8946b", "#aa7b75"];
+    for (const [index, key] of numberedInner.entries()) {
+      palette.twoD[key] = inner2D[index % inner2D.length];
+      palette.threeD[key] = inner3D[index % inner3D.length];
+    }
+    const labelEntries = Object.entries(layerLabels);
+    labelEntries.splice(1, 0, ...numberedInner.map(key => [key, `Inner copper · L${innerCopperNumber(key)}`]));
+    const checkboxes = labelEntries.filter(([key]) => available.has(key)).map(([key, title]) => {
       const row = document.createElement("label");
       const swatch = document.createElement("span");
       swatch.className = "pcb-swatch" + (key === "holes" ? " pcb-swatch-hole" : "");
@@ -1141,7 +1166,7 @@ const PcbImport = (() => {
         surface.fillStyle = "#17242d";
         surface.fillRect(0, 0, w, h);
         paint(opposite + "-copper", .53);
-        paint("inner-copper", .56);
+        for (const key of innerLayers) paint(key, .56);
       } else {
         const laminate = surface.createLinearGradient(0, 0, w, h);
         laminate.addColorStop(0, "#343b29");
@@ -1265,13 +1290,18 @@ const PcbImport = (() => {
           ["bottom-paste", -gap * 1.9 - thickness / 2],
           ["bottom-mask", -gap * 1.5 - thickness / 2],
           ["bottom-copper", -gap - thickness / 2],
-          ["inner-copper", -gap * .45],
           [null, 0],
           ["top-copper", gap + thickness / 2],
           ["top-mask", gap * 1.5 + thickness / 2],
           ["paste", gap * 1.9 + thickness / 2],
           ["silk", gap * 2.3 + thickness / 2],
         ];
+        for (const [index, key] of innerLayers.entries()) {
+          // Keep the middle of the stack clear for the substrate.
+          const depth = (innerLayers.length - 1 - 2 * index || -1) / (innerLayers.length + 1);
+          stack.push([key, gap * depth]);
+        }
+        stack.sort((a, b) => a[1] - b[1]);
         if (elevation < 0) stack.reverse();
         for (const [layer, z] of stack) {
           if (layer === null) substrate();

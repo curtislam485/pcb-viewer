@@ -68,6 +68,10 @@ const PcbImport = (() => {
     return files;
   }
 
+  function innerCopper(number) {
+    return Number.isInteger(number) && number >= 2 && number <= 128 ? `inner-${number}-copper` : "inner-copper";
+  }
+
   function layerFor({ name, text }) {
     if (/\.gbrjob$/i.test(name)) return "job";
     if (/\bM48\b/.test(text.slice(0, 2048))) return "drill";
@@ -77,16 +81,20 @@ const PcbImport = (() => {
       const side = parts.includes("top") ? "top" : parts.some(s => s === "bot" || s === "bottom") ? "bottom" : "";
       if (type === "profile") return "outline";
       if ((type === "plated" || type === "nonplated") && parts.includes("drill")) return "gerber-drill";
-      if (type === "copper") return side ? side + "-copper" : "inner-copper";
+      if (type === "copper") {
+        if (side) return side + "-copper";
+        return innerCopper(Number(parts[0]?.match(/^l(\d+)$/)?.[1]));
+      }
       if (side && type === "soldermask") return side + "-mask";
       if (side && type === "legend") return side === "top" ? "silk" : "bottom-silk";
       if (side && type === "paste") return side === "top" ? "paste" : "bottom-paste";
       if (type === "other") return undefined;
     }
+    const innerIndex = name.match(/(?:in(\d+)[_ .-]cu\b|\.g(\d+)$)/i);
+    if (innerIndex) return innerCopper(Number(innerIndex[1] ?? innerIndex[2]) + 1);
     const naming = [
       [/edge[_ -]cuts|outline|\.g(?:ko|m1|ml)$/i, "outline"],
       [/f[_ .-]cu\b|\.gtl$/i, "top-copper"], [/b[_ .-]cu\b|\.gbl$/i, "bottom-copper"],
-      [/(?:in\d+[_ .-]cu\b|\.g\d+$)/i, "inner-copper"],
       [/f[_ .-]mask\b|\.gts$/i, "top-mask"], [/b[_ .-]mask\b|\.gbs$/i, "bottom-mask"],
       [/f[_ .-](?:silk(?:screen|s)?)\b|\.gto$/i, "silk"], [/b[_ .-](?:silk(?:screen|s)?)\b|\.gbo$/i, "bottom-silk"],
       [/f[_ .-]paste\b|\.gtp$/i, "paste"], [/b[_ .-]paste\b|\.gbp$/i, "bottom-paste"],
