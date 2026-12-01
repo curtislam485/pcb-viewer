@@ -866,7 +866,8 @@ const PcbImport = (() => {
   const root = document.getElementById("curtis-pcb-workbench");
   const embedded = document.documentElement.hasAttribute("data-embed");
   const chosen = new URLSearchParams(location.search).get("board");
-  const canvas = root.querySelector("canvas");
+  const stage = root.querySelector(".pcb-stage");
+  const canvas = stage.querySelector("canvas");
   const ctx = canvas.getContext("2d");
   const message = root.querySelector(".pcb-state");
   const modeButtons = [...root.querySelectorAll("[data-mode]")];
@@ -1333,7 +1334,7 @@ const PcbImport = (() => {
         const color = colors[checkbox.dataset.layer];
         if (color) checkbox.closest("label").querySelector(".pcb-swatch").style.setProperty("--swatch", color);
       }
-      note.textContent = (state.mode === "2d" ? "Drag to pan" : "Drag to orbit") + (embedded ? "" : " · Scroll to zoom");
+      note.textContent = state.mode === "2d" ? "Drag to pan · Scroll to zoom" : "Drag to orbit · Scroll to zoom";
     }
 
     function setView(view) {
@@ -1418,13 +1419,12 @@ const PcbImport = (() => {
     for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
       listen(canvas, type, event => pointers.delete(event.pointerId));
     }
-    if (!embedded) {
-      listen(canvas, "wheel", event => {
-        event.preventDefault();
-        const multiplier = event.deltaMode === 1 ? 15 : event.deltaMode === 2 ? 120 : 1;
-        zoomBy(Math.exp(-event.deltaY * multiplier * .0018));
-      }, { passive: false });
-    }
+    listen(stage, "wheel", event => {
+      const multiplier = event.deltaMode === 1 ? 15 : event.deltaMode === 2 ? 120 : 1;
+      if (!event.deltaY) return;
+      event.preventDefault();
+      zoomBy(Math.exp(-event.deltaY * multiplier * .0018));
+    }, { passive: false });
 
     const observer = new ResizeObserver(([entry]) => {
       ({ width, height } = entry.contentRect);
