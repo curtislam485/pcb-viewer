@@ -30,7 +30,7 @@ __BOARD_LICENSE__
     <input class="pcb-file" type="file" multiple hidden
       accept=".zip,.gbr,.ger,.drl,.xln,.txt,.gbrjob,.gtl,.gbl,.gts,.gbs,.gto,.gbo,.gtp,.gbp,.gko,.gm1,.gml">
   </div>
-  <p class="pcb-import-note">Choose a Gerber ZIP or a set of files. Imports stay in this browser tab.</p>
+  <p class="pcb-import-note" role="status">Choose a Gerber ZIP or a set of files. Imports stay in this browser tab.</p>
   <header class="pcb-header">
     <div>
       <p class="pcb-eyebrow">PCB Workbench</p>
@@ -847,8 +847,8 @@ __GERBER_IMPORT__
       listen(canvas, type, event => pointers.delete(event.pointerId));
     }
     listen(stage, "wheel", event => {
+      if (!event.deltaY || event.ctrlKey || event.metaKey) return;
       const multiplier = event.deltaMode === 1 ? 15 : event.deltaMode === 2 ? 120 : 1;
-      if (!event.deltaY) return;
       event.preventDefault();
       zoomBy(Math.exp(-event.deltaY * multiplier * .0018));
     }, { passive: false });
@@ -895,27 +895,38 @@ __GERBER_IMPORT__
     redraw();
   }
 
-  if (embedded && chosen) {
+  async function openEmbeddedPreview() {
+    if (!embedded || !chosen) return false;
     const entry = (await readGallery()).find(item => item.id === chosen);
-    if (entry) {
-      try {
-        selectBoard(await readPreview(entry), entry.id);
-        return;
-      } catch {
-        // A missing preview still leaves the embedded viewer usable.
-      }
+    if (!entry) return false;
+    try {
+      selectBoard(await readPreview(entry), entry.id);
+      return true;
+    } catch {
+      return false;
     }
   }
+
+  if (await openEmbeddedPreview()) return;
   try {
     const title = embedded ? `Sample board · ${sampleEntry.title}` : sampleEntry.title;
     const sample = { ...await decodeSample(), title };
     if (!embedded) boardButton(sampleEntry, () => sample);
-    if (!activeRenderer) selectBoard(sample, "sample");
+    if (!activeRenderer) {
+      selectBoard(sample, "sample");
+      if (embedded && chosen && chosen !== "sample") {
+        root.querySelector(".pcb-board-meta").textContent += " · Requested preview unavailable";
+      }
+    }
   } catch {
     if (!activeRenderer) message.textContent = "The sample board could not be rendered in this browser.";
   }
   if (embedded) return;
-  for (const entry of await readGallery()) {
+  const entries = await readGallery();
+  if (!sequence && activeId === "sample" && chosen && chosen !== "sample" && !entries.some(entry => entry.id === chosen)) {
+    setStatus("Requested preview unavailable. Showing the sample board.", true);
+  }
+  for (const entry of entries) {
     const button = boardButton(entry, () => readPreview(entry));
     if (chosen === entry.id && !sequence) button.click();
   }
