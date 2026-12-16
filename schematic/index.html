@@ -14,14 +14,15 @@
       <h1>Schematics</h1>
     </div>
     <div class="actions">
-      <button type="button" id="demo">Open demo</button>
+      <button type="button" id="close" hidden>Close PDF</button>
       <button type="button" id="open" class="primary">Open PDF</button>
       <input type="file" accept=".pdf,application/pdf" id="file" hidden>
     </div>
   </header>
-  <main class="workbench">
+  <p id="document-status" role="status" hidden></p>
+  <main class="workbench" hidden>
     <aside class="sheets" aria-labelledby="document-title">
-      <h2 id="document-title">Schematic sheets</h2>
+      <h2 id="document-title"></h2>
       <ol id="sheet-list"></ol>
     </aside>
     <section class="viewer" aria-label="Schematic sheet viewer">
@@ -43,7 +44,7 @@
           <div id="paper" class="paper" hidden></div>
         </div>
       </div>
-      <p id="status" class="status" role="status">Opening schematic viewer…</p>
+      <p id="status" class="status" role="status"></p>
     </section>
   </main>
   <noscript>Enable JavaScript to open schematic PDFs.</noscript>

@@ -7,6 +7,9 @@ const byId = id => document.getElementById(id);
 const stage = byId("stage");
 const paper = byId("paper");
 const list = byId("sheet-list");
+const workbench = document.querySelector(".workbench");
+const documentStatus = byId("document-status");
+const closeButton = byId("close");
 const status = byId("status");
 const file = byId("file");
 const back = byId("back");
@@ -30,8 +33,10 @@ let drag;
 const pageCache = new Map();
 
 function report(message, error = false) {
-  status.textContent = message;
-  status.toggleAttribute("data-error", error);
+  const output = workbench.hidden ? documentStatus : status;
+  output.textContent = message;
+  output.toggleAttribute("data-error", error);
+  output.hidden = !message;
 }
 
 function updateControls() {
@@ -66,14 +71,20 @@ async function readSheetNames(document) {
   function collect(items) {
     for (const item of items) {
       if (item.dest && item.title.trim()) bookmarks.push(item);
-      collect(item.items);
+      collect(item.items ?? []);
     }
   }
   collect(outline ?? []);
-  const destinations = await Promise.all(bookmarks.map(item => resolveDestination(document, item.dest).catch(() => null)));
+  // Altium puts a print job above the sheet bookmarks and component entries below them.
+  const sheetBookmarks = bookmarks.filter(item => /\.SchDoc(?:\(|$)/i.test(item.title));
+  const candidates = sheetBookmarks.length ? sheetBookmarks : bookmarks;
+  const destinations = await Promise.all(candidates.map(item => resolveDestination(document, item.dest).catch(() => null)));
   const titles = new Map();
   destinations.forEach((number, index) => {
-    if (number && !titles.has(number)) titles.set(number, bookmarks[index].title);
+    if (!number || titles.has(number)) return;
+    const title = candidates[index].title.trim();
+    const sheet = title.match(/([^/\\]+)\.SchDoc(?:\(.*\))?$/i);
+    titles.set(number, sheet ? sheet[1].replaceAll("_", " ") : title);
   });
   return Array.from({ length: document.numPages }, (_, index) => ({
     label: labels?.[index] ?? String(index + 1),
@@ -98,10 +109,12 @@ function renderSheetList() {
   list.replaceChildren(...items);
 }
 
-async function openDocument(title, loadBytes) {
-  const version = ++documentVersion;
+function clearDocument() {
+  documentVersion++;
   renderVersion++;
+  cancelAnimationFrame(scheduled);
   rendering?.cancel();
+  rendering = undefined;
   void loading?.destroy().catch(() => {});
   loading = undefined;
   pdf = undefined;
@@ -113,8 +126,17 @@ async function openDocument(title, loadBytes) {
   paper.replaceChildren();
   paper.hidden = true;
   list.replaceChildren();
-  byId("document-title").textContent = title;
+  byId("document-title").textContent = "";
+  workbench.hidden = true;
+  closeButton.hidden = true;
+  report("");
   updateControls();
+}
+
+async function openDocument(title, loadBytes) {
+  clearDocument();
+  const version = documentVersion;
+  closeButton.hidden = false;
   report("Opening PDF…");
 
   try {
@@ -133,10 +155,15 @@ async function openDocument(title, loadBytes) {
     if (version !== documentVersion) return;
     pdf = opened;
     sheets = names;
+    byId("document-title").textContent = title;
+    documentStatus.hidden = true;
+    workbench.hidden = false;
     renderSheetList();
     showSheet(1, { remember: false });
   } catch (error) {
-    if (version === documentVersion) report(`Could not open the PDF. ${error.message}`, true);
+    if (version !== documentVersion) return;
+    clearDocument();
+    report(`Could not open the PDF. ${error.message}`, true);
   }
 }
 
@@ -150,6 +177,14 @@ function loadHostedPdf(source, title) {
     if (!response.ok) throw new Error(`File unavailable (HTTP ${response.status}).`);
     return new Uint8Array(await response.arrayBuffer());
   });
+}
+
+function clearSourceUrl() {
+  const url = new URL(location.href);
+  if (!url.searchParams.has("pdf")) return;
+  url.searchParams.delete("pdf");
+  url.searchParams.delete("title");
+  window.history.replaceState(null, "", url);
 }
 
 function showSheet(number, { remember = true } = {}) {
@@ -286,17 +321,22 @@ fit.addEventListener("click", () => setZoom(1));
 zoomIn.addEventListener("click", () => setZoom(zoom * 1.25));
 zoomOut.addEventListener("click", () => setZoom(zoom / 1.25));
 byId("open").addEventListener("click", () => file.click());
+closeButton.addEventListener("click", () => {
+  clearDocument();
+  clearSourceUrl();
+  byId("open").focus();
+});
 file.addEventListener("change", () => {
   const [selected] = file.files;
   file.value = "";
-  if (selected) openDocument(selected.name, async () => new Uint8Array(await selected.arrayBuffer()));
+  if (!selected) return;
+  clearSourceUrl();
+  openDocument(selected.name, async () => new Uint8Array(await selected.arrayBuffer()));
 });
 new ResizeObserver(() => {
   if (pdf) requestRender();
 }).observe(stage);
 
-const openDemo = () => loadHostedPdf("./demo.pdf", "Motor controller demo");
-byId("demo").addEventListener("click", openDemo);
 const params = new URLSearchParams(location.search);
-if (params.has("pdf")) loadHostedPdf(params.get("pdf"), params.get("title") || "Schematic sheets");
-else openDemo();
+const source = params.get("pdf")?.trim();
+if (source) loadHostedPdf(source, params.get("title") || "Schematic sheets");
