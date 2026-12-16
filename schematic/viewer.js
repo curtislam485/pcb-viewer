@@ -62,34 +62,42 @@ async function resolveDestination(document, destination) {
   return Number.isInteger(index) && index >= 0 && index < document.numPages ? index + 1 : null;
 }
 
-async function readSheetNames(document) {
+async function readSheets(document) {
   const [labels, outline] = await Promise.all([
     document.getPageLabels().catch(() => null),
     document.getOutline().catch(() => null),
   ]);
   const bookmarks = [];
-  function collect(items) {
+  const sheetPattern = /([^/\\]+)\.SchDoc(?:\(.*\))?$/i;
+  function collect(items, parent) {
     for (const item of items) {
-      if (item.dest && item.title.trim()) bookmarks.push(item);
-      collect(item.items ?? []);
+      const title = item.title.trim();
+      const sheet = title.match(sheetPattern);
+      const entry = { title, dest: item.dest, parent, sheetName: sheet?.[1].replaceAll("_", " ") };
+      if (entry.dest && title) bookmarks.push(entry);
+      collect(item.items ?? [], entry.sheetName && entry.dest ? entry : parent);
     }
   }
   collect(outline ?? []);
   // Altium puts a print job above the sheet bookmarks and component entries below them.
-  const sheetBookmarks = bookmarks.filter(item => /\.SchDoc(?:\(|$)/i.test(item.title));
+  const sheetBookmarks = bookmarks.filter(item => item.sheetName);
   const candidates = sheetBookmarks.length ? sheetBookmarks : bookmarks;
-  const destinations = await Promise.all(candidates.map(item => resolveDestination(document, item.dest).catch(() => null)));
-  const titles = new Map();
-  destinations.forEach((number, index) => {
-    if (!number || titles.has(number)) return;
-    const title = candidates[index].title.trim();
-    const sheet = title.match(/([^/\\]+)\.SchDoc(?:\(.*\))?$/i);
-    titles.set(number, sheet ? sheet[1].replaceAll("_", " ") : title);
-  });
-  return Array.from({ length: document.numPages }, (_, index) => ({
-    label: labels?.[index] ?? String(index + 1),
-    title: titles.get(index + 1) ?? `Sheet ${labels?.[index] ?? index + 1}`,
+  await Promise.all(candidates.map(async item => {
+    item.page = await resolveDestination(document, item.dest).catch(() => null);
   }));
+  const pages = Array.from({ length: document.numPages }, (_, index) => ({
+    label: labels?.[index] ?? String(index + 1),
+    parents: new Set(),
+  }));
+  for (const item of candidates) {
+    if (!item.page) continue;
+    const page = pages[item.page - 1];
+    page.title ??= item.sheetName || item.title;
+    const parent = item.parent?.page;
+    if (parent && parent !== item.page) page.parents.add(parent);
+  }
+  for (const page of pages) page.title ??= `Sheet ${page.label}`;
+  return pages;
 }
 
 function renderSheetList() {
@@ -112,7 +120,7 @@ function renderSheetList() {
 function clearDocument() {
   documentVersion++;
   renderVersion++;
-  cancelAnimationFrame(scheduled);
+  clearTimeout(scheduled);
   rendering?.cancel();
   rendering = undefined;
   void loading?.destroy().catch(() => {});
@@ -151,10 +159,10 @@ async function openDocument(title, loadBytes) {
       wasmUrl: new URL("wasm/", vendor).href,
     });
     const opened = await loading.promise;
-    const names = await readSheetNames(opened);
+    const pages = await readSheets(opened);
     if (version !== documentVersion) return;
     pdf = opened;
-    sheets = names;
+    sheets = pages;
     byId("document-title").textContent = title;
     documentStatus.hidden = true;
     workbench.hidden = false;
@@ -192,16 +200,52 @@ function showSheet(number, { remember = true } = {}) {
   if (number !== pageNumber && remember) history.push(pageNumber);
   pageNumber = number;
   zoom = 1;
+  paper.hidden = true;
   updateControls();
   report(`Opening ${sheets[number - 1].title}…`);
   requestRender();
 }
 
-function readPage(document, number) {
+async function readPorts(page) {
+  // Altium exports invisible PO identifiers over the visible port labels.
+  // Check both the name and position so ordinary net labels stay inert.
+  const { items } = await page.getTextContent();
+  const labels = new Map();
+  for (const item of items) {
+    const name = item.str?.trim();
+    if (!name) continue;
+    const id = "PO" + name.replace(/[^a-z0-9]/gi, "0");
+    if (!labels.has(id)) labels.set(id, []);
+    labels.get(id).push(item);
+  }
+
+  const ports = new Map();
+  for (const tag of items) {
+    const matches = labels.get(tag.str?.trim());
+    if (!matches || !tag.width || !tag.height) continue;
+    const [x, y] = tag.transform.slice(4);
+    const label = matches.find(item => {
+      const centerX = item.transform[4] + item.width / 2;
+      return centerX >= x && centerX <= x + tag.width &&
+        Math.abs(item.transform[5] - y) < tag.height / 2;
+    });
+    if (!label) continue;
+    // Repeated tags and individual bus members can share one symbol.
+    const bottom = y - tag.height * 0.3;
+    const rect = [x, bottom, x + tag.width, bottom + tag.height];
+    ports.set(`${x},${y}`, { rect, port: label.str.trim() });
+  }
+  return [...ports.values()];
+}
+
+function readPage(document, number, hasParent) {
   if (!pageCache.has(number)) {
     pageCache.set(number, (async () => {
       const page = await document.getPage(number);
-      const annotations = await page.getAnnotations({ intent: "display" });
+      const [annotations, ports] = await Promise.all([
+        page.getAnnotations({ intent: "display" }),
+        hasParent ? readPorts(page).catch(() => []) : [],
+      ]);
       const linkAnnotations = annotations.filter(annotation => annotation.annotationType === AnnotationType.LINK);
       const links = await Promise.all(linkAnnotations.map(async annotation => {
         const namedActions = { FirstPage: 1, LastPage: document.numPages, NextPage: number + 1, PrevPage: number - 1 };
@@ -210,26 +254,27 @@ function readPage(document, number) {
           : Object.hasOwn(namedActions, annotation.action) ? namedActions[annotation.action] : null;
         return { target, rect: annotation.rect };
       }));
-      return { page, links: links.filter(({ target, rect }) =>
+      return { page, ports, links: links.filter(({ target, rect }) =>
         target >= 1 && target <= document.numPages && rect?.length === 4 && rect.every(Number.isFinite)) };
     })());
   }
   return pageCache.get(number);
 }
 
-function makeLink({ rect, target }, viewport) {
+function makeLink({ rect, target, port }, viewport) {
   const [x1, y1] = viewport.convertToViewportPoint(rect[0], rect[1]);
   const [x2, y2] = viewport.convertToViewportPoint(rect[2], rect[3]);
   const button = document.createElement("button");
-  button.className = "sheet-link";
+  button.className = port ? "sheet-link port-link" : "sheet-link";
   button.type = "button";
-  button.title = `Go to ${sheets[target - 1].title}`;
+  const title = sheets[target - 1].title;
+  button.title = port ? `${port} · Return to ${title}` : `Go to ${title}`;
   button.setAttribute("aria-label", button.title);
   Object.assign(button.style, {
-    left: `${Math.min(x1, x2)}px`,
-    top: `${Math.min(y1, y2)}px`,
-    width: `${Math.abs(x1 - x2)}px`,
-    height: `${Math.abs(y1 - y2)}px`,
+    left: `${100 * Math.min(x1, x2) / viewport.width}%`,
+    top: `${100 * Math.min(y1, y2) / viewport.height}%`,
+    width: `${100 * Math.abs(x1 - x2) / viewport.width}%`,
+    height: `${100 * Math.abs(y1 - y2) / viewport.height}%`,
   });
   button.addEventListener("click", () => {
     stage.focus({ preventScroll: true });
@@ -238,22 +283,25 @@ function makeLink({ rect, target }, viewport) {
   return button;
 }
 
-function requestRender(center) {
+function requestRender(zooming = false) {
   const version = ++renderVersion;
   rendering?.cancel();
-  cancelAnimationFrame(scheduled);
-  scheduled = requestAnimationFrame(() => drawSheet(version, center));
+  clearTimeout(scheduled);
+  scheduled = setTimeout(() => drawSheet(version, zooming), zooming ? 85 : 0);
 }
 
-async function drawSheet(version, center) {
+async function drawSheet(version, zooming) {
   if (!pdf || version !== renderVersion) return;
   const number = pageNumber;
   try {
-    const { page, links } = await readPage(pdf, number);
+    const { parents } = sheets[number - 1];
+    // A shared sheet can appear under several parents. Prefer the one visited most recently.
+    const parent = parents.size === 1 ? [...parents][0] : history.findLast(value => parents.has(value));
+    const { page, links, ports } = await readPage(pdf, number, parents.size > 0);
     if (version !== renderVersion) return;
     const original = page.getViewport({ scale: 1 });
-    const availableWidth = Math.max(1, stage.clientWidth - 26);
-    const availableHeight = Math.max(1, stage.clientHeight - 26);
+    const availableWidth = Math.max(1, stage.offsetWidth - 26);
+    const availableHeight = Math.max(1, stage.offsetHeight - 26);
     const scale = zoom * Math.min(availableWidth / original.width, availableHeight / original.height);
     const viewport = page.getViewport({ scale });
     const ratio = Math.min(devicePixelRatio || 1, 2.5, Math.sqrt(12000000 / (viewport.width * viewport.height)));
@@ -268,14 +316,17 @@ async function drawSheet(version, center) {
     rendering = undefined;
     paper.style.width = `${viewport.width}px`;
     paper.style.height = `${viewport.height}px`;
-    paper.replaceChildren(canvas, ...links.map(link => makeLink(link, viewport)));
+    const portLinks = parent ? ports.map(port => makeLink({ ...port, target: parent }, viewport)) : [];
+    paper.replaceChildren(canvas, ...portLinks, ...links.map(link => makeLink(link, viewport)));
     paper.hidden = false;
-    stage.scrollTo(
-      (center?.x ?? 0.5) * stage.scrollWidth - stage.clientWidth / 2,
-      (center?.y ?? 0.5) * stage.scrollHeight - stage.clientHeight / 2,
-    );
+    if (!zooming) {
+      stage.scrollTo((stage.scrollWidth - stage.clientWidth) / 2, (stage.scrollHeight - stage.clientHeight) / 2);
+    }
     const linkCount = links.length === 1 ? "1 sheet link" : `${links.length} sheet links`;
-    report(`${Math.round(zoom * 100)}% of fit · ${linkCount}`);
+    const navigation = [];
+    if (links.length || !portLinks.length) navigation.push(linkCount);
+    if (portLinks.length) navigation.push(`Click a port to return to ${sheets[parent - 1].title}`);
+    report(`${Math.round(zoom * 100)}% of fit · ${navigation.join(" · ")}`);
   } catch (error) {
     if (version !== renderVersion || error.name === "RenderingCancelledException") return;
     paper.hidden = true;
@@ -283,21 +334,33 @@ async function drawSheet(version, center) {
   }
 }
 
-function setZoom(value) {
-  if (!pdf) return;
-  zoom = Math.min(maxZoom, Math.max(minZoom, value));
+function setZoom(value, pointer) {
+  if (!pdf || paper.hidden) return;
+  const nextZoom = Math.min(maxZoom, Math.max(minZoom, value));
+  if (nextZoom === zoom) return;
+  const bounds = stage.getBoundingClientRect();
+  const x = pointer?.clientX ?? bounds.left + stage.clientWidth / 2;
+  const y = pointer?.clientY ?? bounds.top + stage.clientHeight / 2;
+  const before = paper.getBoundingClientRect();
+  const factor = nextZoom / zoom;
+  zoom = nextZoom;
   updateControls();
-  const center = {
-    x: (stage.scrollLeft + stage.clientWidth / 2) / stage.scrollWidth,
-    y: (stage.scrollTop + stage.clientHeight / 2) / stage.scrollHeight,
-  };
-  requestRender(center);
+  // Scale the existing sheet and its hit areas immediately, then redraw the PDF at full detail.
+  paper.style.width = `${before.width * factor}px`;
+  paper.style.height = `${before.height * factor}px`;
+  const after = paper.getBoundingClientRect();
+  stage.scrollBy(after.left + (x - before.left) * factor - x, after.top + (y - before.top) * factor - y);
+  requestRender(true);
 }
 
 stage.addEventListener("wheel", event => {
-  if (!event.ctrlKey || !pdf) return;
+  if (!pdf || !event.deltaY) return;
   event.preventDefault();
-  setZoom(zoom * (event.deltaY < 0 ? 1.12 : 1 / 1.12));
+  let pixels = event.deltaY;
+  if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) pixels *= 32;
+  if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) pixels *= stage.clientHeight;
+  const steps = Math.max(-3, Math.min(3, pixels / 100));
+  setZoom(zoom * 1.12 ** -steps, event);
 }, { passive: false });
 
 stage.addEventListener("pointerdown", event => {
@@ -335,7 +398,7 @@ file.addEventListener("change", () => {
 });
 new ResizeObserver(() => {
   if (pdf) requestRender();
-}).observe(stage);
+}).observe(stage, { box: "border-box" });
 
 const params = new URLSearchParams(location.search);
 const source = params.get("pdf")?.trim();

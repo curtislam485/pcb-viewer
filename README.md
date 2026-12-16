@@ -20,7 +20,9 @@ python -m http.server 8000 --bind 127.0.0.1
 
 Open [the local schematic viewer](http://127.0.0.1:8000/schematic/). The viewer stays blank until you choose **Open PDF** or supply a project PDF in the URL. Local PDFs stay in the browser tab. **Close PDF** clears the sheet list and drawing.
 
-Export your schematic as a single multi-page PDF with its internal sheet links enabled. The viewer follows embedded PDF links to their destination sheets. PDF bookmarks supply names for the sheet list when available. Use **Back** to return after following a link, **Fit** to see the whole sheet, and the zoom controls or Ctrl+scroll to inspect details.
+Export your schematic as a single multi-page PDF with its internal sheet links enabled. Click a linked block to open its sheet. For Altium exports with nested sheet bookmarks and searchable port identifiers, click a port on a child sheet to return to its parent. **Back** follows your viewing history.
+
+Scroll over a sheet to zoom at the pointer, with or without Ctrl. Drag the sheet to pan, or choose **Fit** to see the entire sheet. Scrolling outside the drawing area scrolls the page.
 
 To publish a schematic, place the PDF on the same website as the viewer and pass its URL in the `pdf` parameter. For example, `schematic/?pdf=../projects/motor/schematic.pdf&title=Motor%20Controller` opens that project directly. A published PDF is accessible to visitors of the website.
 
