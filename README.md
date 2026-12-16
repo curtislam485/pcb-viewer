@@ -10,6 +10,22 @@ The importer supports common absolute RS-274X Gerbers and Excellon decimal coord
 
 **Export public preview** creates `board.json` with reduced-resolution layer images and outline geometry for the gallery. Imports stay in the browser tab, and the export is saved locally.
 
+## Schematic PDFs
+
+The standalone viewer lives at `schematic/`. Serve the repository over HTTP to run it locally.
+
+```sh
+python -m http.server 8000 --bind 127.0.0.1
+```
+
+Open [the local schematic viewer](http://127.0.0.1:8000/schematic/). The demo opens on a system overview with links to two detail sheets. Use **Open PDF** to inspect a file from your computer. Local PDFs are read in the browser and stay in the tab.
+
+Export your schematic as a single multi-page PDF with its internal sheet links enabled. The viewer follows embedded PDF links to their destination sheets. PDF bookmarks supply names for the sheet list when available. Use **Back** to return after following a link, **Fit** to see the whole sheet, and the zoom controls or Ctrl+scroll to inspect details.
+
+To publish a schematic, place the PDF on the same website as the viewer and pass its URL in the `pdf` parameter. For example, `schematic/?pdf=../projects/motor/schematic.pdf&title=Motor%20Controller` opens that project directly. A published PDF is accessible to visitors of the website.
+
+The PDF renderer is [Mozilla PDF.js](https://github.com/mozilla/pdf.js) version 6.5.438, bundled locally with its [Apache 2.0 license](schematic/vendor/pdfjs/LICENSE).
+
 ## Edit and rebuild
 
 Edit `src/viewer.html` or `src/gerber.js`, then regenerate the standalone page with Python 3.11 or newer.
