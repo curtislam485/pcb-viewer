@@ -398,6 +398,8 @@ express Statement of Purpose.
 [data-embed] #curtis-pcb-workbench .pcb-stage { min-height: 0; }
 [data-embed] #curtis-pcb-workbench .pcb-sidebar { overflow: auto; }
 [data-embed] #curtis-pcb-workbench .pcb-footer { padding: 5px 10px; gap: 4px 12px; }
+[data-parent-controls] #curtis-pcb-workbench { grid-template-rows: minmax(0, 1fr) auto; }
+[data-parent-controls] #curtis-pcb-workbench .pcb-header { display: none; }
 
 @media (max-width: 650px) {
   [data-embed] #curtis-pcb-workbench .pcb-main { grid-template-columns: minmax(0, 1fr); }
@@ -881,7 +883,9 @@ const PcbImport = (() => {
 (async () => {
   const root = document.getElementById("curtis-pcb-workbench");
   const embedded = document.documentElement.hasAttribute("data-embed");
-  const chosen = new URLSearchParams(location.search).get("board");
+  const params = new URLSearchParams(location.search);
+  const chosen = params.get("board");
+  const parentControls = embedded && window !== parent && params.get("controls") === "parent";
   const stage = root.querySelector(".pcb-stage");
   const canvas = stage.querySelector("canvas");
   const ctx = canvas.getContext("2d");
@@ -1039,6 +1043,21 @@ const PcbImport = (() => {
     spacing.value = "0";
     if (board) mount(board, activeRenderer.signal);
     setStatus(warning || defaultNote, !!warning);
+    if (parentControls) {
+      const controls = new Map([["schematic", schematicButton],
+        ...modeButtons.map(button => [button.dataset.mode, button])]);
+      const availableModes = [...controls].filter(([, button]) => !button.hidden).map(([mode]) => mode);
+      document.documentElement.setAttribute("data-parent-controls", "");
+      window.pcbWorkbench = {
+        availableModes,
+        showMode(mode) {
+          if (!availableModes.includes(mode)) return false;
+          controls.get(mode).click();
+          return true;
+        },
+      };
+      parent.postMessage({ type: "pcb-workbench-ready" }, location.origin);
+    }
     return true;
   }
 
