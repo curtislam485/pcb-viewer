@@ -4,6 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Schematics · PCB Workbench</title>
+  <script>
+    if (window !== parent && (location.href === "about:srcdoc" || new URLSearchParams(location.search).get("embed") === "1")) {
+      document.documentElement.setAttribute("data-embed", "");
+    }
+  </script>
   <link rel="stylesheet" href="./viewer.css">
   <script type="module" src="./viewer.js"></script>
 </head>

@@ -1,14 +1,36 @@
 # PCB Workbench
 
-PCB Workbench is a PCB viewer built with native browser graphics. It opens to a preloaded demo with toggleable fabrication layers, top and bottom views, a rotatable 3D bare board, and an exploded layer view. The portfolio can supply a public gallery at `../pcb-previews/gallery.json`.
+PCB Workbench shows a board and its schematic in one window. Switch between views without losing the active sheet, zoom, or board orientation.
 
 ## Run locally
 
-Open `index.html` in a current browser. The sample and local imports work offline. **Import Gerbers** accepts a ZIP or individual fabrication exports. Include a closed outline, such as a KiCad `Edge_Cuts.gbr`, and the layers you want to inspect. Include Excellon drill files to show holes.
+Open `index.html` in a current browser. The bundled motor driver opens with board views only. Choose **Open project** and select the files for one project together. Each selection replaces the current project.
+
+| Files selected | Available views |
+| --- | --- |
+| Gerber ZIP or individual fabrication exports | 2D Layers, 3D Board |
+| One schematic PDF | Schematic |
+| Gerbers and a PDF | 2D Layers, 3D Board, Schematic |
+
+Include a closed outline, such as a KiCad `Edge_Cuts.gbr`, and the layers you want to inspect. Include Excellon drill files to show holes. The 3D view reconstructs a bare board from the Gerbers.
 
 The importer supports common absolute RS-274X Gerbers and Excellon decimal coordinates or an explicit coordinate format. It also reads Altium exports with solid circle and center-line aperture macros using constant parameters and flashed Gerber X2 drill layers. CAD project files, general aperture macro expressions, panel repeats, and routed drill paths are outside the supported import format.
 
 **Export public preview** creates `board.json` with reduced-resolution layer images and outline geometry for the gallery. Imports stay in the browser tab, and the export is saved locally.
+
+## Portable project
+
+Build a single HTML file that opens directly to one project and works offline. Omit either input to build a board-only or schematic-only viewer.
+
+```sh
+python scripts/build.py --gerbers ../board.zip --schematic ../sheets.pdf --title "Motor Controller" --output ../review.html
+```
+
+**Keep the file private if the designs are private.** It contains the original inputs. The build requires an output path outside this repository for project files.
+
+## Web gallery
+
+Serve `../pcb-previews/gallery.json` with a `boards` array of entries such as `{"id":"motor","title":"Motor Controller","schematic":true}`. Place the exported `motor.json` and the original `motor.pdf` beside the manifest. Omit `schematic` for a board alone or set `board` to `false` for a PDF alone. Only successfully opened files enable views. Open `?board=motor&embed=1` to hide the gallery and file picker. Anyone with access to the hosted PDF can download it.
 
 ## Schematic PDFs
 
@@ -30,7 +52,7 @@ The PDF renderer is [Mozilla PDF.js](https://github.com/mozilla/pdf.js) version 
 
 ## Edit and rebuild
 
-Edit `src/viewer.html` or `src/gerber.js`, then regenerate the standalone page with Python 3.11 or newer.
+After changing `src/viewer.html`, `src/gerber.js`, or the schematic viewer, regenerate the standalone page with Python 3.11 or newer.
 
 ```sh
 python scripts/build.py

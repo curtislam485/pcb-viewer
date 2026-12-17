@@ -4,6 +4,7 @@ from collections import OrderedDict
 from math import atan2, cos, hypot, pi, sin
 from pathlib import Path
 from zipfile import ZipFile
+import argparse
 import base64
 import gzip
 import json
@@ -189,8 +190,62 @@ def drills(source, bounds):
     return holes
 
 
+def encode(data):
+    return base64.b64encode(data).decode("ascii")
+
+
+def script_json(value):
+    return json.dumps(value, separators=(",", ":")).replace("<", "\\u003c")
+
+
+def offline_schematic(root, full_resources):
+    """Use a self-contained iframe for file URLs, where ES module imports are restricted."""
+    directory = root / "schematic"
+    vendor = directory / "vendor" / "pdfjs"
+    resources = {"worker": encode((vendor / "build/pdf.worker.min.mjs").read_bytes())}
+    licenses = [vendor / "LICENSE"]
+    if full_resources:
+        for key, folder in (("cMapUrl", "cmaps"), ("standardFontDataUrl", "standard_fonts"), ("wasmUrl", "wasm")):
+            resources[key] = {}
+            for asset in sorted((vendor / folder).iterdir()):
+                if asset.name.startswith("LICENSE"):
+                    licenses.append(asset)
+                else:
+                    resources[key][asset.name] = encode(asset.read_bytes())
+    module = encode((vendor / "build/pdf.min.mjs").read_bytes())
+    script = (directory / "viewer.js").read_text(encoding="utf-8").replace(
+        "./vendor/pdfjs/build/pdf.min.mjs", "data:text/javascript;base64," + module
+    )
+    style = (directory / "viewer.css").read_text(encoding="utf-8")
+    page = (directory / "index.html").read_text(encoding="utf-8")
+    page = page.replace('<link rel="stylesheet" href="./viewer.css">', f"<style>{style}</style>")
+    page = page.replace(
+        '<script type="module" src="./viewer.js"></script>',
+        f'<script id="pdf-resources" type="application/json">{script_json(resources)}</script>'
+        f'<script type="module">{script}</script>',
+    )
+    notices = "\n".join(file.read_text(encoding="utf-8") for file in licenses)
+    page += "<!--" + notices.replace("-->", "-- >") + "-->"
+    return encode(gzip.compress(page.encode("utf-8"), mtime=0))
+
+
 def main():
     root = Path(__file__).resolve().parents[1]
+    parser = argparse.ArgumentParser(description="Build PCB Workbench or a local project with embedded source files.")
+    parser.add_argument("--gerbers", type=Path, help="Gerber ZIP")
+    parser.add_argument("--schematic", type=Path, help="Schematic PDF")
+    parser.add_argument("--title")
+    parser.add_argument("--output", type=Path, help="HTML file for the portable viewer")
+    args = parser.parse_args()
+    project = None
+    if args.gerbers or args.schematic:
+        if not args.output or args.output.resolve().is_relative_to(root):
+            parser.error("Choose --output outside the public repository. This file contains the project sources.")
+        files = [path for path in (args.gerbers, args.schematic) if path]
+        project = {
+            "title": args.title or files[0].stem,
+            "files": [{"name": path.name, "data": encode(path.read_bytes())} for path in files],
+        }
     with ZipFile(root / "samples" / "dc-motor-driver.zip") as public_board:
         files = {Path(name).name: name for name in public_board.namelist() if "/Gerber/" in name}
 
@@ -211,18 +266,24 @@ def main():
         sample_license = public_board.read(license_name).decode("utf-8")
 
     board_json = json.dumps(board, separators=(",", ":")).encode("utf-8")
-    encoded = base64.b64encode(gzip.compress(board_json, mtime=0)).decode("ascii")
+    encoded = encode(gzip.compress(board_json, mtime=0))
     html = (root / "src" / "viewer.html").read_text(encoding="utf-8")
     for placeholder, value in {
-        "__BOARD_DATA__": encoded,
+        "__BOARD_DATA__": "" if project else encoded,
+        "__PROJECT_ONLY__": script_json(project is not None),
+        "__PORTABLE_VIEWER__": script_json(offline_schematic(root, bool(args.output))),
+        "__PROJECT_DATA__": script_json(project),
         "__BOARD_LICENSE__": sample_license.replace("-->", "-- >"),
         "__GERBER_IMPORT__": (root / "src" / "gerber.js").read_text(encoding="utf-8"),
     }.items():
         if html.count(placeholder) != 1:
             raise ValueError(f"Expected one {placeholder} placeholder in src/viewer.html")
         html = html.replace(placeholder, value)
-    (root / "index.html").write_text(html, encoding="utf-8", newline="\n")
-    print(f"Built index.html for a {board['w']} × {board['h']} mm board with {len(board['holes'])} drill holes.")
+    output = args.output or root / "index.html"
+    if output.suffix.lower() != ".html":
+        parser.error("Use an .html output filename.")
+    output.write_text(html, encoding="utf-8", newline="\n")
+    print(f"Built {output}")
 
 
 if __name__ == "__main__":

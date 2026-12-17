@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PCB Workbench</title>
   <script>
-    if (new URLSearchParams(location.search).get("embed") === "1") {
+    if (__PROJECT_ONLY__ || new URLSearchParams(location.search).get("embed") === "1") {
       document.documentElement.setAttribute("data-embed", "");
     }
   </script>
@@ -25,23 +25,24 @@ __BOARD_LICENSE__
     <div class="pcb-gallery" aria-label="Boards"></div>
     <div class="pcb-library-actions">
       <a class="pcb-portfolio" href="https://curtislam485.github.io/#other-projects">Portfolio</a>
-      <button type="button" class="pcb-import">Import Gerbers</button>
+      <button type="button" class="pcb-import">Open project</button>
     </div>
     <input class="pcb-file" type="file" multiple hidden
-      accept=".zip,.gbr,.ger,.drl,.xln,.txt,.gbrjob,.gtl,.gbl,.gts,.gbs,.gto,.gbo,.gtp,.gbp,.gko,.gm1,.gml">
+      accept=".pdf,.zip,.gbr,.ger,.drl,.xln,.txt,.gbrjob,.gtl,.gbl,.gts,.gbs,.gto,.gbo,.gtp,.gbp,.gko,.gm1,.gml">
   </div>
-  <p class="pcb-import-note" role="status">Choose a Gerber ZIP or a set of files. Imports stay in this browser tab.</p>
+  <p class="pcb-import-note" role="status">Choose Gerbers, a schematic PDF, or both together. Files stay in this tab.</p>
   <header class="pcb-header">
     <div>
       <p class="pcb-eyebrow">PCB Workbench</p>
-      <h1 id="pcb-workbench-title">DC Motor Driver</h1>
+      <h1 id="pcb-workbench-title">Opening project…</h1>
     </div>
-    <div class="pcb-modes" role="group" aria-label="Display mode">
+    <div class="pcb-modes" role="group" aria-label="Display mode" hidden>
       <button type="button" data-mode="2d" aria-pressed="false">2D Layers</button>
       <button type="button" data-mode="3d" aria-pressed="true">3D Board</button>
+      <button type="button" class="pcb-schematic-toggle" aria-pressed="false" hidden>Schematic</button>
     </div>
   </header>
-  <div class="pcb-main">
+  <div class="pcb-main" hidden>
     <div class="pcb-stage">
       <canvas class="pcb-canvas" role="img" aria-label="PCB preview. Use the orientation and zoom buttons or drag the canvas."></canvas>
       <div class="pcb-stage-top">
@@ -71,7 +72,7 @@ __BOARD_LICENSE__
       </div>
     </aside>
   </div>
-  <footer class="pcb-footer">
+  <footer class="pcb-footer" hidden>
     <div class="pcb-board-meta"></div>
     <div class="pcb-footer-actions">
       <button class="pcb-export" type="button" hidden>Export public preview</button>
@@ -81,6 +82,7 @@ __BOARD_LICENSE__
 </section>
 <style>
 #curtis-pcb-workbench {
+  position: relative;
   --shell: #141e26;
   --panel: #19252e;
   --stage: #0d171d;
@@ -170,10 +172,24 @@ __BOARD_LICENSE__
 #curtis-pcb-workbench input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #curtis-pcb-workbench button:disabled { opacity: .35; }
 #curtis-pcb-workbench .pcb-modes button { min-height: 34px; padding: 6px 10px; }
+#curtis-pcb-workbench .pcb-modes { flex-wrap: wrap; }
+#curtis-pcb-workbench .pcb-schematic {
+  display: block;
+  width: 100%;
+  height: clamp(460px, 72dvh, 850px);
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+#curtis-pcb-workbench .pcb-schematic[inert] {
+  position: absolute;
+  visibility: hidden;
+  inset: 0;
+}
+[data-embed] #curtis-pcb-workbench .pcb-schematic { height: 100%; min-height: 0; }
 #curtis-pcb-workbench .pcb-main { display: grid; grid-template-columns: minmax(0,1fr) minmax(174px, 222px); border-block: 1px solid var(--line); }
 #curtis-pcb-workbench .pcb-stage {
   position: relative;
-  height: clamp(345px, 53vw, 475px);
+  min-height: clamp(345px, 53vw, 475px);
   overflow: hidden;
   isolation: isolate;
   background:
@@ -235,7 +251,7 @@ __BOARD_LICENSE__
   #curtis-pcb-workbench .pcb-import-note { margin-inline: 15px; }
   #curtis-pcb-workbench .pcb-header { padding: 15px; gap: 11px; }
   #curtis-pcb-workbench .pcb-main { grid-template-columns: minmax(0,1fr); }
-  #curtis-pcb-workbench .pcb-stage { height: clamp(302px, 88vw, 388px); }
+  #curtis-pcb-workbench .pcb-stage { min-height: clamp(302px, 88vw, 388px); }
   #curtis-pcb-workbench .pcb-sidebar { border-left: 0; border-top: 1px solid var(--line); }
   #curtis-pcb-workbench .pcb-layers { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
@@ -258,7 +274,7 @@ __BOARD_LICENSE__
 [data-embed] #curtis-pcb-workbench .pcb-header { align-items: center; gap: 6px 12px; padding: 7px 11px; }
 [data-embed] #curtis-pcb-workbench h1 { font-size: clamp(15px, 3vw, 23px); }
 [data-embed] #curtis-pcb-workbench .pcb-main { position: relative; }
-[data-embed] #curtis-pcb-workbench .pcb-stage { height: auto; }
+[data-embed] #curtis-pcb-workbench .pcb-stage { min-height: 0; }
 [data-embed] #curtis-pcb-workbench .pcb-sidebar { overflow: auto; }
 [data-embed] #curtis-pcb-workbench .pcb-footer { padding: 5px 10px; gap: 4px 12px; }
 
@@ -298,6 +314,12 @@ __GERBER_IMPORT__
   const ctx = canvas.getContext("2d");
   const message = root.querySelector(".pcb-state");
   const modeButtons = [...root.querySelectorAll("[data-mode]")];
+  const modes = root.querySelector(".pcb-modes");
+  const boardPanel = root.querySelector(".pcb-main");
+  const boardFooter = root.querySelector(".pcb-footer");
+  const schematicButton = root.querySelector(".pcb-schematic-toggle");
+  const portableViewer = __PORTABLE_VIEWER__;
+  const bundledProject = __PROJECT_DATA__;
   const viewButtons = [...root.querySelectorAll("[data-view]")];
   const zoomButtons = [...root.querySelectorAll("[data-zoom]")];
   const layersList = root.querySelector(".pcb-layers");
@@ -320,7 +342,7 @@ __GERBER_IMPORT__
   };
   const idPattern = /^[a-z0-9][a-z0-9-]{0,47}$/;
   const galleryBase = new URL("../pcb-previews/", location.href);
-  let activeRenderer, activeId, sequence = 0;
+  let activeRenderer, activeId, schematicFrame, sequence = 0;
 
   function innerCopperNumber(key) {
     const number = Number(key.match(/^inner-([1-9]\d{0,2})-copper$/)?.[1]);
@@ -337,10 +359,10 @@ __GERBER_IMPORT__
     importNote.toggleAttribute("data-error", isError);
   }
 
-  async function decodeSample() {
-    const compressed = Uint8Array.from(atob(sampleData), character => character.charCodeAt(0));
+  async function unpack(data) {
+    const compressed = Uint8Array.from(atob(data), character => character.charCodeAt(0));
     const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));
-    return new Response(stream).json();
+    return new Response(stream).text();
   }
 
   async function readGallery() {
@@ -361,7 +383,8 @@ __GERBER_IMPORT__
     const response = await fetch(new URL(entry.id + ".json", galleryBase));
     if (!response.ok) throw new Error("That board preview is unavailable.");
     const preview = await response.json();
-    if (preview.version !== 1 || !preview.masks || !Array.isArray(preview.outlines)) throw new Error("That board preview is invalid.");
+    if (preview.version !== 1 || !preview.masks || !Object.keys(preview.masks).length ||
+        !Array.isArray(preview.outlines) || !preview.outlines.length) throw new Error("That board preview is invalid.");
     const [w, h, thickness] = [preview.w, preview.h, preview.thickness].map(Number);
     if (![w, h, thickness].every(v => Number.isFinite(v) && v > 0)) throw new Error("The board preview has invalid dimensions.");
     const masks = {};
@@ -378,16 +401,81 @@ __GERBER_IMPORT__
       holeCount: preview.holeCount, copperLayers: preview.copperLayers };
   }
 
-  function selectBoard(board, id) {
+  function showSchematic(visible) {
+    boardPanel.hidden = boardFooter.hidden = visible;
+    if (schematicFrame) schematicFrame.inert = !visible;
+    schematicButton.setAttribute("aria-pressed", visible);
+    if (visible) modeButtons.forEach(button => button.setAttribute("aria-pressed", "false"));
+  }
+
+  schematicButton.addEventListener("click", () => showSchematic(true));
+
+  async function prepareSchematic(file) {
+    const frame = document.createElement("iframe");
+    frame.className = "pcb-schematic";
+    frame.title = "Schematic sheets";
+    frame.inert = true;
+    if (location.protocol === "file:" || bundledProject) frame.srcdoc = await unpack(portableViewer);
+    else frame.src = "./schematic/index.html?embed=1";
+    try {
+      await new Promise((resolve, reject) => {
+        frame.onload = resolve;
+        frame.onerror = reject;
+        root.append(frame);
+      });
+      const opened = await frame.contentWindow.openSchematic(file);
+      if (!opened) throw new Error();
+      return frame;
+    } catch {
+      frame.remove();
+      throw new Error("Could not open this schematic PDF.");
+    }
+  }
+
+  async function selectProject(project, id, request) {
+    const { board, title, pdf } = project;
+    let frame;
+    let warning = project.warning;
+    if (pdf) {
+      try {
+        frame = await prepareSchematic(pdf);
+      } catch (error) {
+        if (!board) throw error;
+        warning = error.message;
+      }
+    }
+    if (request !== sequence) {
+      frame?.remove();
+      return false;
+    }
+    if (!board && !frame) throw new Error("No project files are available.");
     activeRenderer?.abort();
+    schematicFrame?.remove();
+    schematicFrame = frame;
     activeId = id;
     activeRenderer = new AbortController();
     gallery.querySelectorAll("[data-board]").forEach(button => button.setAttribute("aria-pressed", button.dataset.board === id));
-    root.querySelector("h1").textContent = board.title;
+    root.querySelector("h1").textContent = title;
+    document.title = title + " · PCB Workbench";
+    modes.hidden = false;
+    modeButtons.forEach(button => button.hidden = !board);
+    schematicButton.hidden = !frame;
+    showSchematic(!board);
     root.querySelector(".pcb-credit").hidden = id !== "sample";
-    exportButton.hidden = id !== "import";
+    exportButton.hidden = id !== "import" || !board;
     spacing.value = "0";
-    mount(board, activeRenderer.signal);
+    if (board) mount(board, activeRenderer.signal);
+    setStatus(warning || defaultNote, !!warning);
+    return true;
+  }
+
+  async function readProject(entry) {
+    const [board, pdf] = await Promise.all([
+      entry.board === false ? null : readPreview(entry).catch(() => null),
+      entry.schematic === true ? fetch(new URL(entry.id + ".pdf", galleryBase))
+        .then(response => response.ok ? response.blob() : null).catch(() => null) : null,
+    ]);
+    return { title: entry.title, board, pdf };
   }
 
   function boardButton(entry, loader) {
@@ -398,12 +486,11 @@ __GERBER_IMPORT__
     button.setAttribute("aria-pressed", entry.id === activeId);
     button.addEventListener("click", async () => {
       const request = ++sequence;
-      setStatus("Opening board…");
+      setStatus("Opening project…");
       try {
-        const board = await loader();
+        const project = await loader();
         if (request !== sequence) return;
-        selectBoard(board, entry.id);
-        setStatus(defaultNote);
+        if (!await selectProject(project, entry.id, request)) return;
         if (location.protocol !== "file:") {
           const url = new URL(location.href);
           if (entry.id === "sample") url.searchParams.delete("board");
@@ -418,18 +505,39 @@ __GERBER_IMPORT__
     return button;
   }
 
+  async function importProject(files, title) {
+    const pdfs = files.filter(file => /\.pdf$/i.test(file.name));
+    const gerbers = files.filter(file => !pdfs.includes(file));
+    if (pdfs.length > 1) throw new Error("Choose one multi-sheet PDF per project.");
+    const [pdf] = pdfs;
+    let board, warning;
+    if (gerbers.length) {
+      try {
+        board = await PcbImport.read(gerbers);
+      } catch (error) {
+        if (!pdf) throw error;
+        warning = error.message;
+      }
+    }
+    return { board, pdf, title: title || board?.title || pdf.name.replace(/\.pdf$/i, ""), warning };
+  }
+
   importButton.addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", async () => {
     if (!fileInput.files.length) return;
     const request = ++sequence;
     const files = [...fileInput.files];
     fileInput.value = "";
-    setStatus("Reading Gerber files…");
+    setStatus("Opening project…");
     try {
-      const board = await PcbImport.read(files);
+      const project = await importProject(files);
       if (request !== sequence) return;
-      selectBoard(board, "import");
-      setStatus("Imported into this tab.");
+      if (!await selectProject(project, "import", request)) return;
+      if (location.protocol !== "file:") {
+        const url = new URL(location.href);
+        url.searchParams.delete("board");
+        history.replaceState(null, "", url);
+      }
     } catch (error) {
       if (request === sequence) setStatus(error.message, true);
     }
@@ -509,8 +617,7 @@ __GERBER_IMPORT__
     const enabled = Object.fromEntries(checkboxes.map(input => [input.dataset.layer, input.checked]));
     const textureEdge = board.masks
       ? Math.max(1, ...Object.values(board.masks).map(image => Math.max(image.naturalWidth, image.naturalHeight)))
-      : previewEdge;
-    const imageScale = textureEdge / maxSide;
+      : window.matchMedia("(pointer: coarse)").matches ? 2048 : 3072;
     const caches = new Map();
     let layerScratch;
     let width = 0;
@@ -518,7 +625,8 @@ __GERBER_IMPORT__
     let dpr = 1;
     let queued = false;
 
-    function newImage() {
+    function newImage(edge = textureEdge) {
+      const imageScale = edge / maxSide;
       const image = document.createElement("canvas");
       image.width = Math.max(1, Math.round(w * imageScale));
       image.height = Math.max(1, Math.round(h * imageScale));
@@ -642,27 +750,20 @@ __GERBER_IMPORT__
       return state.mode === "2d" ? 0 : maxSide * Number(spacing.value) / 615;
     }
 
+    function fittedScale(yaw, pitch, depth) {
+      const horizontal = w * Math.abs(Math.cos(yaw)) + h * Math.abs(Math.sin(yaw));
+      const vertical = Math.abs(Math.sin(pitch)) * (w * Math.abs(Math.sin(yaw)) + h * Math.abs(Math.cos(yaw)));
+      return Math.min(Math.max(1, width - 44) / horizontal,
+        Math.max(1, height - 105) / (vertical + Math.abs(Math.cos(pitch)) * depth));
+    }
+
     function baseScale() {
-      const twoD = state.mode === "2d";
-      const angle = twoD ? 0 : presets.iso[0];
-      const oblique = Math.abs(Math.cos(angle)) + Math.abs(Math.sin(angle));
-      return Math.min((width - 44) / (maxSide * oblique), (height - 105) / (maxSide * (twoD ? 1 : 1.08)));
+      return fittedScale(...(state.mode === "2d" ? presets.top : presets.iso), thickness);
     }
 
     function fitBoard() {
-      const { yaw, pitch } = state;
-      const horizontal = w * Math.abs(Math.cos(yaw)) + h * Math.abs(Math.sin(yaw));
-      const vertical = Math.abs(Math.sin(pitch)) * (w * Math.abs(Math.sin(yaw)) + h * Math.abs(Math.cos(yaw)));
-      const gap = stackGap();
-      const topGap = 2.3;
-      const bottomGap = gap * 2.3;
-      const topDepth = thickness / 2 + gap * topGap;
-      const bottomDepth = thickness / 2 + bottomGap;
-      const depth = Math.abs(Math.cos(pitch)) * (topDepth + bottomDepth);
-      const scale = Math.min((width - 44) / horizontal, (height - 105) / (vertical + depth));
-      state.zoom = scale / baseScale();
-      state.x = 0;
-      state.y = scale * Math.cos(pitch) * (topDepth - bottomDepth) / 2;
+      state.zoom = fittedScale(state.yaw, state.pitch, thickness + stackGap() * 4.6) / baseScale();
+      state.x = state.y = 0;
     }
 
     function draw() {
@@ -671,7 +772,7 @@ __GERBER_IMPORT__
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
       const twoD = state.mode === "2d";
-      ctx.imageSmoothingQuality = twoD ? "high" : "medium";
+      ctx.imageSmoothingQuality = "high";
       const sin = Math.sin(state.yaw), cos = Math.cos(state.yaw);
       const elevation = Math.sin(state.pitch), sideDepth = Math.cos(state.pitch);
       const gap = stackGap();
@@ -780,7 +881,11 @@ __GERBER_IMPORT__
     }
 
     modeButtons.forEach(button => listen(button, "click", () => {
-      if (state.mode === button.dataset.mode) return;
+      showSchematic(false);
+      if (state.mode === button.dataset.mode) {
+        syncControls();
+        return;
+      }
       state.mode = button.dataset.mode;
       caches.clear();
       setView(state.mode === "2d" ? state.last2D : "iso");
@@ -854,8 +959,10 @@ __GERBER_IMPORT__
     }, { passive: false });
 
     const observer = new ResizeObserver(([entry]) => {
+      if (!entry.contentRect.width || !entry.contentRect.height) return;
       ({ width, height } = entry.contentRect);
-      dpr = Math.min(window.devicePixelRatio || 1, 3);
+      // Resolve narrow traces on the first frame without allocating huge canvases on large screens.
+      dpr = Math.min(Math.max(2, window.devicePixelRatio || 1), 3, Math.sqrt(10000000 / (width * height)));
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       redraw();
@@ -863,7 +970,7 @@ __GERBER_IMPORT__
     observer.observe(canvas);
     signal.addEventListener("abort", () => observer.disconnect(), { once: true });
     listen(exportButton, "click", () => {
-      const [previewCanvas, surface] = newImage();
+      const [previewCanvas, surface] = newImage(previewEdge);
       const masks = {};
       for (const key of Object.keys(layers)) {
         surface.clearRect(0, 0, w, h);
@@ -895,40 +1002,35 @@ __GERBER_IMPORT__
     redraw();
   }
 
-  async function openEmbeddedPreview() {
-    if (!embedded || !chosen) return false;
-    const entry = (await readGallery()).find(item => item.id === chosen);
-    if (!entry) return false;
-    try {
-      selectBoard(await readPreview(entry), entry.id);
-      return true;
-    } catch {
-      return false;
-    }
+  async function openBundledProject() {
+    const files = bundledProject.files.map(({ name, data }) =>
+      new File([Uint8Array.from(atob(data), char => char.charCodeAt(0))], name));
+    return importProject(files, bundledProject.title);
   }
 
-  if (await openEmbeddedPreview()) return;
+  async function openSample() {
+    const board = JSON.parse(await unpack(sampleData));
+    return { title: sampleEntry.title, board };
+  }
+
+  const entries = bundledProject ? [] : await readGallery();
+  const projects = bundledProject
+    ? [{ id: "bundled", title: bundledProject.title, load: openBundledProject }]
+    : [{ ...sampleEntry, load: openSample }, ...entries.map(entry => ({ ...entry, load: () => readProject(entry) }))];
+  if (!embedded) {
+    for (const project of projects) boardButton(project, project.load);
+  }
+  if (sequence) return;
+  const initial = chosen && !bundledProject ? projects.find(project => project.id === chosen) : projects[0];
   try {
-    const title = embedded ? `Sample board · ${sampleEntry.title}` : sampleEntry.title;
-    const sample = { ...await decodeSample(), title };
-    if (!embedded) boardButton(sampleEntry, () => sample);
-    if (!activeRenderer) {
-      selectBoard(sample, "sample");
-      if (embedded && chosen && chosen !== "sample") {
-        root.querySelector(".pcb-board-meta").textContent += " · Requested preview unavailable";
-      }
+    if (!initial) throw new Error("Requested project unavailable.");
+    const project = await initial.load();
+    if (!sequence) await selectProject(project, initial.id, 0);
+  } catch (error) {
+    if (!sequence) {
+      root.querySelector("h1").textContent = "Project unavailable";
+      setStatus(error.message, true);
     }
-  } catch {
-    if (!activeRenderer) message.textContent = "The sample board could not be rendered in this browser.";
-  }
-  if (embedded) return;
-  const entries = await readGallery();
-  if (!sequence && activeId === "sample" && chosen && chosen !== "sample" && !entries.some(entry => entry.id === chosen)) {
-    setStatus("Requested preview unavailable. Showing the sample board.", true);
-  }
-  for (const entry of entries) {
-    const button = boardButton(entry, () => readPreview(entry));
-    if (chosen === entry.id && !sequence) button.click();
   }
 })();
 </script>

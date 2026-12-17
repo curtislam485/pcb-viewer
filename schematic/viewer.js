@@ -1,7 +1,32 @@
 import { AnnotationType, GlobalWorkerOptions, getDocument } from "./vendor/pdfjs/build/pdf.min.mjs";
 
-const vendor = new URL("./vendor/pdfjs/", import.meta.url);
-GlobalWorkerOptions.workerSrc = new URL("build/pdf.worker.min.mjs", vendor).href;
+const vendor = new URL("./vendor/pdfjs/", document.baseURI);
+const embeddedFiles = document.getElementById("pdf-resources");
+const resources = embeddedFiles && JSON.parse(embeddedFiles.textContent);
+const decode = data => Uint8Array.from(atob(data), char => char.charCodeAt(0));
+GlobalWorkerOptions.workerSrc = resources
+  ? URL.createObjectURL(new Blob([decode(resources.worker)], { type: "text/javascript" }))
+  : new URL("build/pdf.worker.min.mjs", vendor).href;
+
+class BundledPdfResources {
+  async fetch({ kind, filename }) {
+    const file = resources[kind]?.[filename];
+    if (!file) throw new Error("PDF resource unavailable.");
+    return decode(file);
+  }
+}
+
+const pdfOptions = resources ? {
+  BinaryDataFactory: BundledPdfResources,
+  useWorkerFetch: false,
+  cMapPacked: true,
+} : {
+  cMapUrl: new URL("cmaps/", vendor).href,
+  cMapPacked: true,
+  iccUrl: new URL("iccs/", vendor).href,
+  standardFontDataUrl: new URL("standard_fonts/", vendor).href,
+  wasmUrl: new URL("wasm/", vendor).href,
+};
 
 const byId = id => document.getElementById(id);
 const stage = byId("stage");
@@ -150,14 +175,7 @@ async function openDocument(title, loadBytes) {
   try {
     const data = await loadBytes();
     if (version !== documentVersion) return;
-    loading = getDocument({
-      data,
-      cMapUrl: new URL("cmaps/", vendor).href,
-      cMapPacked: true,
-      iccUrl: new URL("iccs/", vendor).href,
-      standardFontDataUrl: new URL("standard_fonts/", vendor).href,
-      wasmUrl: new URL("wasm/", vendor).href,
-    });
+    loading = getDocument({ data, ...pdfOptions });
     const opened = await loading.promise;
     const pages = await readSheets(opened);
     if (version !== documentVersion) return;
@@ -168,10 +186,12 @@ async function openDocument(title, loadBytes) {
     workbench.hidden = false;
     renderSheetList();
     showSheet(1, { remember: false });
+    return true;
   } catch (error) {
     if (version !== documentVersion) return;
     clearDocument();
     report(`Could not open the PDF. ${error.message}`, true);
+    return false;
   }
 }
 
@@ -304,13 +324,16 @@ async function drawSheet(version, zooming) {
     const availableHeight = Math.max(1, stage.offsetHeight - 26);
     const scale = zoom * Math.min(availableWidth / original.width, availableHeight / original.height);
     const viewport = page.getViewport({ scale });
-    const ratio = Math.min(devicePixelRatio || 1, 2.5, Math.sqrt(12000000 / (viewport.width * viewport.height)));
+    // Supersample fine text and traces even on 1x displays. Bound memory at high zoom.
+    const ratio = Math.min(Math.max(2, window.devicePixelRatio || 1), 3,
+      Math.sqrt(16000000 / (viewport.width * viewport.height)), 8192 / Math.max(viewport.width, viewport.height));
     const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.floor(viewport.width * ratio));
-    canvas.height = Math.max(1, Math.floor(viewport.height * ratio));
+    canvas.width = Math.max(1, Math.round(viewport.width * ratio));
+    canvas.height = Math.max(1, Math.round(viewport.height * ratio));
     canvas.setAttribute("role", "img");
     canvas.setAttribute("aria-label", sheets[number - 1].title);
-    rendering = page.render({ canvas, viewport, transform: [ratio, 0, 0, ratio, 0, 0] });
+    const transform = [canvas.width / viewport.width, 0, 0, canvas.height / viewport.height, 0, 0];
+    rendering = page.render({ canvas, viewport, transform });
     await rendering.promise;
     if (version !== renderVersion) return;
     rendering = undefined;
@@ -400,6 +423,10 @@ new ResizeObserver(() => {
   if (pdf) requestRender();
 }).observe(stage, { box: "border-box" });
 
-const params = new URLSearchParams(location.search);
-const source = params.get("pdf")?.trim();
-if (source) loadHostedPdf(source, params.get("title") || "Schematic sheets");
+if (document.documentElement.hasAttribute("data-embed")) {
+  window.openSchematic = file => openDocument("Sheets", async () => new Uint8Array(await file.arrayBuffer()));
+} else {
+  const params = new URLSearchParams(location.search);
+  const source = params.get("pdf")?.trim();
+  if (source) loadHostedPdf(source, params.get("title") || "Schematic sheets");
+}

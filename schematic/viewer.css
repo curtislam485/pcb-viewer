@@ -132,3 +132,15 @@ h1 { margin: 3px 0 0; font-size: clamp(1.6rem, 4vw, 2.45rem); letter-spacing: -.
   .sheets li { flex: none; max-width: 180px; }
   .stage { height: 60svh; min-height: 250px; }
 }
+
+html[data-embed] body { max-width: none; padding: 0; }
+[data-embed] .header { display: none; }
+[data-embed] .workbench { height: 100dvh; border: 0; border-radius: 0; }
+[data-embed] .viewer { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+[data-embed] .stage { min-height: 0; height: auto; }
+[data-embed] .sheets { min-height: 0; display: flex; flex-direction: column; }
+[data-embed] .sheets ol { max-height: none; }
+@media (max-width: 640px) {
+  [data-embed] .workbench { grid-template-rows: auto minmax(0, 1fr); }
+  [data-embed] .sheets h2 { display: none; }
+}
